@@ -10,15 +10,6 @@ local strings = {
     HP_POTION_NAME_CP100          = "Destillat des Heldentums",
     HP_POTION_NAME_CP150          = "Essenz des Heldentums",
 
-    SI_AIF_POTION_NAME_3          = "Schluck des Heldentums",
-    SI_AIF_POTION_NAME_10         = "Tinktur des Heldentums",
-    SI_AIF_POTION_NAME_20         = "Trunk des Heldentums",
-    SI_AIF_POTION_NAME_30         = "Trank des Heldentums",
-    SI_AIF_POTION_NAME_40         = "Lösung des Heldentums",
-    SI_AIF_POTION_NAME_CP10       = "Elixier des Heldentums",
-    SI_AIF_POTION_NAME_CP50       = "Panazee des Heldentums",
-    SI_AIF_POTION_NAME_CP100      = "Destillat des Heldentums",
-    SI_AIF_POTION_NAME_CP150      = "Essenz des Heldentums",
 
     -- Settings Menu
     SI_AIF_PANEL_NAME             = "Ability Icons Framework",
@@ -46,6 +37,5 @@ local strings = {
 }
 
 for stringId, stringValue in pairs(strings) do
-    ZO_CreateStringId(stringId, stringValue)
-    SafeAddVersion(stringId, 1)
+    SafeAddString(_G[stringId], stringValue, 1)
 end

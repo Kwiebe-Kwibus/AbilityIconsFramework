@@ -10,15 +10,6 @@ local strings = {
     HP_POTION_NAME_CP100          = "英雄馏剂",
     HP_POTION_NAME_CP150          = "英雄精华",
 
-    SI_AIF_POTION_NAME_3          = "英雄小口药水",
-    SI_AIF_POTION_NAME_10         = "英雄酊剂",
-    SI_AIF_POTION_NAME_20         = "英雄浸剂",
-    SI_AIF_POTION_NAME_30         = "英雄药水",
-    SI_AIF_POTION_NAME_40         = "英雄溶液",
-    SI_AIF_POTION_NAME_CP10       = "英雄灵药",
-    SI_AIF_POTION_NAME_CP50       = "英雄万能药",
-    SI_AIF_POTION_NAME_CP100      = "英雄馏剂",
-    SI_AIF_POTION_NAME_CP150      = "英雄精华",
 
     -- Settings Menu
     SI_AIF_PANEL_NAME             = "Ability Icons Framework",
@@ -46,6 +37,5 @@ local strings = {
 }
 
 for stringId, stringValue in pairs(strings) do
-    ZO_CreateStringId(stringId, stringValue)
-    SafeAddVersion(stringId, 1)
+    SafeAddString(_G[stringId], stringValue, 1)
 end

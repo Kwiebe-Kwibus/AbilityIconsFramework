@@ -10,15 +10,6 @@ local strings = {
     HP_POTION_NAME_CP100          = "Distillat d'héroïsme",
     HP_POTION_NAME_CP150          = "Essence d'héroïsme",
 
-    SI_AIF_POTION_NAME_3          = "Gorgée d'héroïsme",
-    SI_AIF_POTION_NAME_10         = "Teinture d'héroïsme",
-    SI_AIF_POTION_NAME_20         = "Goutte d'héroïsme",
-    SI_AIF_POTION_NAME_30         = "Potion d'héroïsme",
-    SI_AIF_POTION_NAME_40         = "Solution d'héroïsme",
-    SI_AIF_POTION_NAME_CP10       = "Élixir d'héroïsme",
-    SI_AIF_POTION_NAME_CP50       = "Panacée d'héroïsme",
-    SI_AIF_POTION_NAME_CP100      = "Distillat d'héroïsme",
-    SI_AIF_POTION_NAME_CP150      = "Essence d'héroïsme",
 
     -- Settings Menu
     SI_AIF_PANEL_NAME             = "Ability Icons Framework",
@@ -46,6 +37,5 @@ local strings = {
 }
 
 for stringId, stringValue in pairs(strings) do
-    ZO_CreateStringId(stringId, stringValue)
-    SafeAddVersion(stringId, 1)
+    SafeAddString(_G[stringId], stringValue, 1)
 end

@@ -1,75 +1,92 @@
-﻿-- Ability Icons Framework (AIF) - Scribing & Grimoire Metadata Data Table
--- Master dictionary of all Scribing Focus scripts, damage types (Magic, Flame, Frost, Shock, Bleed, etc.),
--- and default Grimoire ability texture paths.
+-- =============================================================================
+-- Ability Icons Framework (AIF) - Metadata Dictionaries & Master Replacement List
+-- =============================================================================
+-- Master dictionary defining:
+--   1. DEFAULT_ICONS: Baseline asset paths for all 12 Scribing Grimoires.
+--   2. EFFECT: Canonical string keys for Focus Script damage/utility types.
+--   3. REPLACEMENT_ICONS: The monumental catalog of ~900 base-game icons to swap
+--      for crisp high-resolution replacements.
+--
+-- Note on ZOS Asset Conventions:
+-- As you browse this list, you will encounter the full spectrum of Zenimax's
+-- decade-long art naming history: from orderly numbered morphs ("_001_a.dds"),
+-- to accidental underscore omissions ("_014b.dds"), to the legendary eternal typo
+-- that no patch will ever dare to fix: "ability_sorcerer_unstable_fimiliar.dds".
+-- We preserve every single one verbatim so the engine's RedirectTexture() finds its mark.
+-- =============================================================================
+
 --- @class (partial) AbilityIconsFramework
 AbilityIconsFramework = AbilityIconsFramework or {}
 local AbilityIconsFramework = AbilityIconsFramework
 
--------------------
--- Default Icons --
--------------------
+--------------------------------------------------------------------------------
+-- Default Grimoire Icons (Scribing Baseline)
+--------------------------------------------------------------------------------
 
--- Default icons
+--- Baseline fallback textures for the 12 player-craftable Scribing Grimoires.
+--- When an ability has no active Focus Script (or before the Scholarium awakens),
+--- these serve as the default visual anchors.
 AbilityIconsFramework.DEFAULT_ICONS = {
-    BANNER_BEARER = AbilityIconsFramework.esoIcon("ability_grimoire_support.dds"),
-    ELEMENTAL_EXPLOSION = AbilityIconsFramework.esoIcon("ability_grimoire_staffdestro.dds"),
-    MENDERS_BOND = AbilityIconsFramework.esoIcon("ability_grimoire_staffresto.dds"),
-    SHIELD_THROW = AbilityIconsFramework.esoIcon("ability_grimoire_1handed.dds"),
-    SMASH = AbilityIconsFramework.esoIcon("ability_grimoire_2handed.dds"),
-    SOUL_BURST = AbilityIconsFramework.esoIcon("ability_grimoire_soulmagic2.dds"),
-    TORCHBEARER = AbilityIconsFramework.esoIcon("ability_grimoire_fightersguild.dds"),
-    TRAMPLE = AbilityIconsFramework.esoIcon("ability_grimoire_assault.dds"),
-    TRAVELING_KNIFE = AbilityIconsFramework.esoIcon("ability_grimoire_dualwield.dds"),
+    BANNER_BEARER        = AbilityIconsFramework.esoIcon("ability_grimoire_support.dds"),
+    ELEMENTAL_EXPLOSION  = AbilityIconsFramework.esoIcon("ability_grimoire_staffdestro.dds"),
+    MENDERS_BOND         = AbilityIconsFramework.esoIcon("ability_grimoire_staffresto.dds"),
+    SHIELD_THROW         = AbilityIconsFramework.esoIcon("ability_grimoire_1handed.dds"),
+    SMASH                = AbilityIconsFramework.esoIcon("ability_grimoire_2handed.dds"),
+    SOUL_BURST           = AbilityIconsFramework.esoIcon("ability_grimoire_soulmagic2.dds"),
+    TORCHBEARER          = AbilityIconsFramework.esoIcon("ability_grimoire_fightersguild.dds"),
+    TRAMPLE              = AbilityIconsFramework.esoIcon("ability_grimoire_assault.dds"),
+    TRAVELING_KNIFE      = AbilityIconsFramework.esoIcon("ability_grimoire_dualwield.dds"),
     ULFSILDS_CONTINGENCY = AbilityIconsFramework.esoIcon("ability_grimoire_magesguild.dds"),
-    VAULT = AbilityIconsFramework.esoIcon("ability_grimoire_bow.dds"),
-    WIELD_SOUL = AbilityIconsFramework.esoIcon("ability_grimoire_soulmagic1.dds")
+    VAULT                = AbilityIconsFramework.esoIcon("ability_grimoire_bow.dds"),
+    WIELD_SOUL           = AbilityIconsFramework.esoIcon("ability_grimoire_soulmagic1.dds")
 }
 
-------------------
--- Effect Types --
-------------------
+--------------------------------------------------------------------------------
+-- Scribing Effect Types (Focus Script Identifiers)
+--------------------------------------------------------------------------------
 
--- Effect types
+--- Canonical string tokens representing the combat damage type or primary mechanic
+--- imbued by a Focus Script. Used as cross-language dictionary keys in Scribing.lua.
 local EFFECT = {
-    FLAME = "flame",
-    FROST = "frost",
-    SHOCK = "shock",
-    MAGIC = "magic",
-    HEAL = "heal",
-    RESOURCES = "resources",
-    ULTIMATE = "ultimate",
-    STUN = "stun",
-    IMMOBILIZE = "immobilize",
-    KNOCKBACK = "knockback",
-    DISPEL = "dispel",
-    SHIELD = "shield",
-    PHYSICAL = "physical",
+    FLAME       = "flame",
+    FROST       = "frost",
+    SHOCK       = "shock",
+    MAGIC       = "magic",
+    HEAL        = "heal",
+    RESOURCES   = "resources",
+    ULTIMATE    = "ultimate",
+    STUN        = "stun",
+    IMMOBILIZE  = "immobilize",
+    KNOCKBACK   = "knockback",
+    DISPEL      = "dispel",
+    SHIELD      = "shield",
+    PHYSICAL    = "physical",
     MULTITARGET = "multi-target",
-    BLEED = "bleed",
-    TRAUMA = "trauma",
-    POISON = "poison",
-    DISEASE = "disease",
-    MITIGATION = "mitigation",
-    TAUNT = "taunt",
-    PULL = "pull",
-    DEFAULT = "default"
+    BLEED       = "bleed",
+    TRAUMA      = "trauma",
+    POISON      = "poison",
+    DISEASE     = "disease",
+    MITIGATION  = "mitigation",
+    TAUNT       = "taunt",
+    PULL        = "pull",
+    DEFAULT     = "default"
 }
 AbilityIconsFramework.EFFECT = EFFECT
-
-function AbilityIconsFramework.GetEffectsList()
-    return EFFECT
-end
 
 AbilityIconsFramework.DEFAULT = EFFECT.DEFAULT
 
 
----------------------------------
--- Base Game Icon Replacements --
----------------------------------
+--------------------------------------------------------------------------------
+-- Master Base Game Icon Replacement Catalog
+--------------------------------------------------------------------------------
 
--- Base game icon replacements
+--- Massive array of base-game ability textures targeted for HD redirection.
+--- When replaceMismatchedBaseIcons is enabled, every icon in this list is mapped
+--- to its corresponding high-resolution counterpart in /icons/<res>/.
 AbilityIconsFramework.REPLACEMENT_ICONS = {
-    -- Dragonknight
+    -- -------------------------------------------------------------------------
+    -- Class Skills: Dragonknight
+    -- -------------------------------------------------------------------------
     "ability_dragonknight_001.dds",
     "ability_dragonknight_001_a.dds",
     "ability_dragonknight_001_b.dds",
@@ -109,7 +126,6 @@ AbilityIconsFramework.REPLACEMENT_ICONS = {
     "ability_dragonknight_013.dds",
     "ability_dragonknight_013_stonefist.dds",
     "ability_dragonknight_013_a.dds",
-    "ability_dragonknight_013_a_stomp.dds",
     "ability_dragonknight_013_b.dds",
     "ability_dragonknight_013_stonefist_b.dds",
     "ability_dragonknight_014.dds",
@@ -800,7 +816,11 @@ AbilityIconsFramework.REPLACEMENT_ICONS = {
     "ability_armor_003_a.dds",
     "ability_armor_003_b.dds",
 
-    -- Scribing - We add it here to be used by GenerateScribedSkillsIcons() so it could be overriden by packs in ApplyIconPacks()
+    -- -------------------------------------------------------------------------
+    -- Scribing Grimoires & Focus Script Variations
+    -- Seeded into BASE_GAME_ICONS_TO_REPLACE so that external icon packs can
+    -- cleanly override specific elemental variations during ApplyIconPacks().
+    -- -------------------------------------------------------------------------
     "ability_grimoire_support_flame.dds",
     "ability_grimoire_support_shock.dds",
     "ability_grimoire_support_magic.dds",
@@ -929,7 +949,9 @@ AbilityIconsFramework.REPLACEMENT_ICONS = {
     "ability_grimoire_soulmagic1_pull.dds",
     "ability_grimoire_soulmagic1.dds",
 
-    -- Test
+    -- -------------------------------------------------------------------------
+    -- Miscellaneous, Trial, Monster Set, Buff & Consumable Visual Assets
+    -- -------------------------------------------------------------------------
     "ability_healer_019.dds",
     "ability_healer_030.dds",
     "ability_mage_037.dds",
@@ -959,9 +981,7 @@ AbilityIconsFramework.REPLACEMENT_ICONS = {
     "consumable_potion_007_type_005.dds",
     "u38_ability_armor_ultimatetransfer.dds",
 
-    -- Skillstyles
+    -- -------------------------------------------------------------------------
+    -- Skill Styles (Reserved for future base-game skill styling overrides)
+    -- -------------------------------------------------------------------------
 }
-
--- Fill stagger stomp icon data immediately so core functions like GetAbilityIcon() do not crash
-AbilityIconsFramework.BASE_GAME_ICONS_TO_REPLACE["/esoui/art/icons/ability_dragonknight_013_a_stomp.dds"] =
-AbilityIconsFramework.addonIcon("ability_dragonknight_013_a_stomp.dds")
