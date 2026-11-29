@@ -1,32 +1,64 @@
-﻿-- Ability Icons Framework (AIF) - Addon Settings & LibAddonMenu Configuration
--- Handles account-wide vs per-character SavedVariables migrations, settings cleanup,
--- resolution choices (64/128/256), and the interactive drag-to-reorder icon pack priority list.
+-- =============================================================================
+-- Ability Icons Framework (AIF) - Settings, SavedVariables & LibAddonMenu UI
+-- =============================================================================
+-- Manages the configuration lifecycle across account-wide and per-character
+-- SavedVariables buckets, provides safe schema pruning for deprecated keys,
+-- rescues legacy data structures, and wires up the in-game LibAddonMenu2 panel
+-- (including the drag-and-drop pack priority reorder widget).
+--
+-- Why three SavedVariables buckets? Because some players want every alt to share
+-- the exact same HD setup, while others want their Sorcerer to use one pack and
+-- their Necromancer to use another. We cater to both without melting the disk.
+-- =============================================================================
+
 --- @class (partial) AbilityIconsFramework
-local AbilityIconsFramework = AbilityIconsFramework or {}
+AbilityIconsFramework = AbilityIconsFramework or {}
+local AbilityIconsFramework = AbilityIconsFramework
 
-local LAM2 = LibAddonMenu2
+local pairs                 = pairs
+local tostring              = tostring
+local GetDisplayName        = GetDisplayName
+local GetCurrentCharacterId = GetCurrentCharacterId
 
+--------------------------------------------------------------------------------
+-- Default Configuration Schemas
+--------------------------------------------------------------------------------
+
+--- Default settings template applied when a user first launches the addon or
+--- resets their settings to factory defaults.
 AbilityIconsFramework.DEFAULT_SETTINGS = {
-    version = AbilityIconsFramework.SAVEDVARIABLES_VERSION,
-    showSkillStyleIcons = false,
-    showCustomScribeIcons = true,
-    replaceMismatchedBaseIcons = true,
-    enableHeroismPotionIcons = true,
-    fixVas = true,
-    iconPacksData = {},
-    resolution = 256
+    version                    = AbilityIconsFramework.SAVEDVARIABLES_VERSION,
+    showCustomScribeIcons      = true,  -- Swap generic grimoire textures for Focus-specific art
+    replaceMismatchedBaseIcons = true,  -- Swap blurry vanilla 64px textures for clean HD versions
+    iconPacksData              = {},    -- Saved load order and metadata per registered external pack
+    resolution                 = 256    -- Active icon texture resolution (64, 128, or 256)
 }
 
+--- Supported texture asset resolutions bundled with the framework.
 AbilityIconsFramework.resolutionChoices = {
     64,
     128,
     256
 }
 
+-- Tracks the resolution loaded during the current game session.
+-- If the player picks a different resolution in the dropdown, we disable the
+-- "Reload UI" button until they pick something that actually requires a reload.
 local currentIconsResolution = 256
 
+--------------------------------------------------------------------------------
+-- Initialization & Menu Registration
+--------------------------------------------------------------------------------
 
---- Initializes saved variables and configures their corresponding menus, using LibAddonMenu2 (if it exists).
+--- Initializes SavedVariables buckets and configures their LibAddonMenu2 panel.
+---
+--- Storage architecture uses 3 distinct ZO_SavedVars containers:
+---   1. CONFIG: Purely account-wide, holds the meta-toggle (saveSettingsGlobally).
+---   2. GLOBALSETTINGS: Account-wide icon preferences shared by all characters.
+---   3. CHARACTERSETTINGS: Character-specific preferences keyed by Character ID.
+---
+--- Character IDs (numeric strings) are used rather than character names so that
+--- paid name-changes or server transfers never corrupt or orphan player settings.
 function AbilityIconsFramework.InitializeSettings()
     -- 1. Base Configuration (Account-Wide)
     AbilityIconsFramework.CONFIG = ZO_SavedVars:NewAccountWide("AbilityIconsFramework_SavedVariables", AbilityIconsFramework.SAVEDVARIABLES_VERSION, "config", AbilityIconsFramework.DEFAULT_ADDON_CONFIG)
@@ -40,7 +72,7 @@ function AbilityIconsFramework.InitializeSettings()
     AbilityIconsFramework.CHARACTERSETTINGS = ZO_SavedVars:NewCharacterIdSettings("AbilityIconsFramework_SavedVariables", AbilityIconsFramework.SAVEDVARIABLES_VERSION, "character_settings", AbilityIconsFramework.DEFAULT_SETTINGS)
     AbilityIconsFramework.CleanupCharacterIdSettings(AbilityIconsFramework_SavedVariables, AbilityIconsFramework.DEFAULT_SETTINGS, "character_settings")
 
-    -- Migrate legacy separate SV tables if present
+    -- Migrate legacy separate SV tables if present from ancient AIF v1.x installs
     if AbilityIconsFramework_Globals and AbilityIconsFramework_Globals["Default"] and AbilityIconsFramework_Globals["Default"][GetDisplayName()] then
         local oldGlobals = AbilityIconsFramework_Globals["Default"][GetDisplayName()]["$AccountWide"]
         if oldGlobals and oldGlobals["global_settings"] and not AbilityIconsFramework.GLOBALSETTINGS._migrated then
@@ -53,20 +85,12 @@ function AbilityIconsFramework.InitializeSettings()
         end
     end
 
-    -- Enforce fixVas = true permanently; overwrite any existing saved variables where it was false
-    AbilityIconsFramework.GLOBALSETTINGS.fixVas = true
-    AbilityIconsFramework.CHARACTERSETTINGS.fixVas = true
-
     currentIconsResolution = AbilityIconsFramework.GetSettings().resolution
 
     AbilityIconsFramework.InitBaseIconsPath()
 
-    if AbilityIconsFramework.ProcessEarlyIconPacks then
-        AbilityIconsFramework.ProcessEarlyIconPacks()
-    end
-    AbilityIconsFramework.InitializeSortOrderEntries()
-
-    if LAM2 == nil then return end
+    -- LibAddonMenu-2.0 is guaranteed by manifest dependency
+    local LAM2 = LibAddonMenu2
 
     local panelData = {
         type = "panel",
@@ -112,14 +136,6 @@ function AbilityIconsFramework.InitializeSettings()
             setFunc = AbilityIconsFramework.SetOptionMismatchedIcons
         },
         {
-            type = "checkbox",
-            name = GetString(SI_AIF_HEROISM_POTIONS),
-            getFunc = function()
-                return AbilityIconsFramework.GetSettings().enableHeroismPotionIcons
-            end,
-            setFunc = AbilityIconsFramework.SetHeroismPotionIconsEnabled
-        },
-        {
             type = "dropdown",
             name = GetString(SI_AIF_RESOLUTION),
             tooltip = GetString(SI_AIF_RESOLUTION_TIP),
@@ -127,12 +143,7 @@ function AbilityIconsFramework.InitializeSettings()
             scrollable = false,
             getFunc = function() return AbilityIconsFramework.GetSettings().resolution end,
             setFunc = function(selected)
-                for _, resolution in ipairs(AbilityIconsFramework.resolutionChoices) do
-                    if resolution == selected then
-                        AbilityIconsFramework.GetSettings().resolution = resolution
-                        break
-                    end
-                end
+                AbilityIconsFramework.GetSettings().resolution = selected
             end,
             default = AbilityIconsFramework.GetSettings().resolution,
             warning = GetString(SI_AIF_RESOLUTION_WARN),
@@ -149,6 +160,8 @@ function AbilityIconsFramework.InitializeSettings()
             name = GetString(SI_AIF_PACK_ORDER_SUBMENU),
             controls = {
                 {
+                    -- Interactive drag-and-drop orderlistbox control provided by LibAddonMenuOrderListBox.
+                    -- Allows users to visually reorder registered icon packs to resolve priority conflicts.
                     type = "orderlistbox",
                     name = GetString(SI_AIF_PACK_PRIORITY),
                     listEntries = AbilityIconsFramework.packSortOrderEntries,
@@ -176,7 +189,14 @@ function AbilityIconsFramework.InitializeSettings()
     LAM2:RegisterOptionControls("AbilityIconsFramework_Panel", optionsData)
 end
 
---- Retrieves the saved settings, whether global or per character (and nil if not initialized yet).
+--------------------------------------------------------------------------------
+-- Settings Accessor & Schema Cleanup
+--------------------------------------------------------------------------------
+
+--- Retrieves the active settings table (either Account-Wide or Character-Specific),
+--- dynamically switching based on the user's `saveSettingsGlobally` choice.
+--- Returns nil if invoked before SavedVariables initialization finishes.
+--- @return table? activeSettings
 function AbilityIconsFramework.GetSettings()
     if AbilityIconsFramework.GLOBALSETTINGS == nil and AbilityIconsFramework.CHARACTERSETTINGS == nil then
         return nil
@@ -189,110 +209,78 @@ function AbilityIconsFramework.GetSettings()
     end
 end
 
---- Cleanup account-wide settings from previous versions safely.
---- @param savedVars table Contains the current account-wide saved variables.
---- @param defaultConfig table Contains the default account-wide saved variables.
---- @param namespace string? The sub-table (if any) in which the saved variables are stored.
+--- The Marie Kondo helper for SavedVariables:
+--- If an existing key in SavedVariables doesn't exist in the current defaultConfig schema,
+--- we discard it. This keeps SV clean, prevents phantom settings from sticking around
+--- across major addon versions, and reduces SavedVariables file bloat on disk.
+local function PruneStaleKeys(currentConfig, defaultConfig)
+    if not (currentConfig and defaultConfig) then return end
+    for key in pairs(currentConfig) do
+        if key ~= "version" and defaultConfig[key] == nil then
+            currentConfig[key] = nil
+        end
+    end
+end
+
+--- Safely cleans up stale keys from account-wide SavedVariables tables.
+--- @param savedVars table The raw account-wide SavedVariables table.
+--- @param defaultConfig table The default configuration schema.
+--- @param namespace string? Optional sub-table namespace within accountData.
 function AbilityIconsFramework.CleanupAccountWideSettings(savedVars, defaultConfig, namespace)
-    if not (savedVars and savedVars["Default"] and savedVars["Default"][GetDisplayName()]) then return end
-    local accountData = savedVars["Default"][GetDisplayName()]["$AccountWide"]
+    local displayName = GetDisplayName()
+    if not (savedVars and savedVars["Default"] and savedVars["Default"][displayName]) then return end
+    local accountData = savedVars["Default"][displayName]["$AccountWide"]
     if not accountData then return end
     local currentConfig = namespace and accountData[namespace] or accountData
-    if not currentConfig then return end
-
-    for key in pairs(currentConfig) do
-        if key ~= "version" and defaultConfig[key] == nil then
-            currentConfig[key] = nil
-        end
-    end
-
-    if currentConfig.mismatchedIcons and defaultConfig.mismatchedIcons then
-        for iconName in pairs(currentConfig.mismatchedIcons) do
-            if defaultConfig.mismatchedIcons[iconName] == nil then
-                currentConfig.mismatchedIcons[iconName] = nil
-            end
-        end
-    end
+    PruneStaleKeys(currentConfig, defaultConfig)
 end
 
+--- Safely cleans up stale keys from character-specific SavedVariables tables.
+--- @param savedVars table The raw character-specific SavedVariables table.
+--- @param defaultConfig table The default configuration schema.
+--- @param namespace string? Optional sub-table namespace within charData.
 function AbilityIconsFramework.CleanupCharacterIdSettings(savedVars, defaultConfig, namespace)
-    if not (savedVars and savedVars["Default"] and savedVars["Default"][GetDisplayName()]) then return end
-    local characterKey = GetCurrentCharacterId()
-    local charData = savedVars["Default"][GetDisplayName()][characterKey]
+    local displayName = GetDisplayName()
+    if not (savedVars and savedVars["Default"] and savedVars["Default"][displayName]) then return end
+    local charData = savedVars["Default"][displayName][GetCurrentCharacterId()]
     if not charData then return end
     local currentConfig = namespace and charData[namespace] or charData
-    if not currentConfig then return end
-
-    for key in pairs(currentConfig) do
-        if key ~= "version" and defaultConfig[key] == nil then
-            currentConfig[key] = nil
-        end
-    end
-
-    if currentConfig.mismatchedIcons and defaultConfig.mismatchedIcons then
-        for iconName in pairs(currentConfig.mismatchedIcons) do
-            if defaultConfig.mismatchedIcons[iconName] == nil then
-                currentConfig.mismatchedIcons[iconName] = nil
-            end
-        end
-    end
+    PruneStaleKeys(currentConfig, defaultConfig)
 end
 
---- Set the setting for global (Account Wide) icons to on/off
---- @param value boolean
+--------------------------------------------------------------------------------
+-- Settings Mutation Handlers (SetFuncs)
+--------------------------------------------------------------------------------
+
+--- Toggles account-wide versus per-character icon configurations.
+--- Synchronizes critical options from the previous profile to the newly selected profile
+--- so the player's preferences don't vanish into the Void during the transition.
+--- @param value boolean True for account-wide, false for per-character.
 function AbilityIconsFramework.SetOptionGlobalIcons(value)
     local oldSettings = AbilityIconsFramework.GetSettings()
     AbilityIconsFramework.CONFIG.saveSettingsGlobally = value
     local newSettings = AbilityIconsFramework.GetSettings()
     if oldSettings and newSettings then
-        newSettings.showSkillStyleIcons = oldSettings.showSkillStyleIcons
         newSettings.showCustomScribeIcons = oldSettings.showCustomScribeIcons
         newSettings.replaceMismatchedBaseIcons = oldSettings.replaceMismatchedBaseIcons
-        newSettings.fixVas = true
+        newSettings.resolution = oldSettings.resolution
     end
     AbilityIconsFramework.InitializeSortOrderEntries()
     AbilityIconsFramework.ApplyPackLoadOrderChanges()
 end
 
---- Set the setting for skill style icons to on/off
---- @param value boolean
-function AbilityIconsFramework.SetOptionSkillStyleIcons(value)
-    AbilityIconsFramework.GetSettings().showSkillStyleIcons = value
-    AbilityIconsFramework.UpdateAllSlots()
-end
-
---- Set the setting for custom scribed icons to on/off
---- @param value boolean
+--- Toggles custom Focus-Script-based icons for Scribed Grimoires.
+--- @param value boolean True to enable dynamic scribed icons, false for vanilla icons.
 function AbilityIconsFramework.SetOptionCustomIcons(value)
     AbilityIconsFramework.GetSettings().showCustomScribeIcons = value
     AbilityIconsFramework.UpdateDefaultScribingIcons()
     AbilityIconsFramework.UpdateAllSlots()
 end
 
---- Set the setting for mismatched icons to on/off
---- @param value boolean
+--- Toggles high-resolution replacements for blurry vanilla base-game icons.
+--- @param value boolean True to enable HD replacements, false for vanilla.
 function AbilityIconsFramework.SetOptionMismatchedIcons(value)
     AbilityIconsFramework.GetSettings().replaceMismatchedBaseIcons = value
     AbilityIconsFramework.ReplaceMismatchedIcons()
     AbilityIconsFramework.UpdateAllSlots()
 end
-
---- Set the setting for enabling heroism potion icons to on/off
---- @param value boolean
-function AbilityIconsFramework.SetHeroismPotionIconsEnabled(value)
-    AbilityIconsFramework.GetSettings().enableHeroismPotionIcons = value
-    AbilityIconsFramework.UpdateAllSlots()
-end
-
-
---- Set the setting for fixing vAS combat tips (permanently enabled)
---- @param value? boolean
-function AbilityIconsFramework.SetOptionFixVas(value)
-    local settings = AbilityIconsFramework.GetSettings()
-    if settings then
-        settings.fixVas = true
-    end
-    AbilityIconsFramework.ApplyFixVas()
-end
-
-

@@ -1,118 +1,56 @@
-﻿-- Ability Icons Framework (AIF) - Icon Packs & Load Order Priority
--- Manages external icon packs, priority sorting, tie-breakers, and live texture overrides.
--- Guarantees that when two icon packs fight over the same skill, the higher-priority pack wins every time.
+-- =============================================================================
+-- Ability Icons Framework (AIF) - Icon Packs & Load Order Priority
+-- =============================================================================
+-- Manages third-party icon pack registration, priority sorting, tie-breaking,
+-- and live texture overrides in ESO's engine.
+--
+-- Why priority sorting?
+-- When Player A installs "Cool DK Fire Icons" and "Ultra HD Class Pack", and both
+-- packs include a replacement for Molten Whip, there can be only one victor.
+-- This module guarantees that the pack placed higher in the settings UI wins every
+-- single contested texture without crashing, flickering, or undefined behavior.
+-- =============================================================================
+
 --- @class (partial) AbilityIconsFramework
 AbilityIconsFramework = AbilityIconsFramework or {}
 local AbilityIconsFramework = AbilityIconsFramework
 
-----------------------
--- Icon Pack State  --
-----------------------
+local pairs         = pairs
+local ipairs        = ipairs
+local tostring      = tostring
+local ZO_ClearTable = ZO_ClearTable
 
--- If icon packs call AddCustomIconPack before settings exist, queue them here.
-AbilityIconsFramework._earlyIconPacks = AbilityIconsFramework._earlyIconPacks or {}
+--------------------------------------------------------------------------------
+-- Icon Pack State Tables
+--------------------------------------------------------------------------------
+
+-- Ordered table bound to LibAddonMenuOrderListBox for the settings priority list.
+-- Mutated in-place so LAM controls never lose their reference.
 AbilityIconsFramework.packSortOrderEntries = AbilityIconsFramework.packSortOrderEntries or {}
 
----------------------------
--- Early Pack Processing --
----------------------------
+--------------------------------------------------------------------------------
+-- Helper Routines
+--------------------------------------------------------------------------------
 
--- Flushes icon packs that registered before our saved variables were initialized
-function AbilityIconsFramework.ProcessEarlyIconPacks()
-    if not AbilityIconsFramework._earlyIconPacks then return end
-    if AbilityIconsFramework.GetSettings == nil then return end
-
-    local sortedKeys = {}
-    for packDir in pairs(AbilityIconsFramework._earlyIconPacks) do
-        table.insert(sortedKeys, packDir)
-    end
-    table.sort(sortedKeys)
-
-    for _, packDir in ipairs(sortedKeys) do
-        AbilityIconsFramework.AddCustomIconPack(packDir, AbilityIconsFramework._earlyIconPacks[packDir])
-    end
-
-    AbilityIconsFramework._earlyIconPacks = {}
-end
-
----------------------------
--- Registration Function --
----------------------------
-
---- External API: other addons call this function to register their custom texture packs.
---- @param PackDirectory string The root path to the icon pack (e.g. "/MyPackAddon/icons/")
---- @param PackIcons table Array of relative filenames inside the pack directory
-function AbilityIconsFramework.AddCustomIconPack(PackDirectory, PackIcons)
-    if PackDirectory == nil or PackIcons == nil or #PackIcons == 0 then
-        return
-    end
-
-    -- Always mark pack as active in memory
-    AbilityIconsFramework.ENABLED_ICON_PACKS[PackDirectory] = PackIcons
-
-    -- Settings might not exist yet if another addon wakes up before AIF
-    if AbilityIconsFramework.GetSettings == nil then
-        AbilityIconsFramework._earlyIconPacks = AbilityIconsFramework._earlyIconPacks or {}
-        AbilityIconsFramework._earlyIconPacks[PackDirectory] = PackIcons
-        return
-    end
-
-    local settings = AbilityIconsFramework.GetSettings()
-    if settings == nil or settings.iconPacksData == nil then
-        AbilityIconsFramework._earlyIconPacks = AbilityIconsFramework._earlyIconPacks or {}
-        AbilityIconsFramework._earlyIconPacks[PackDirectory] = PackIcons
-        return
-    end
-
-    -- Extract folder name for user-friendly display in the settings menu
-    local packName = PackDirectory:match("/(.*)/")
+--- Extracts a clean, human-readable display name from an icon pack's folder path.
+--- E.g., "/MyFancyIcons/art/icons/" -> "MyFancyIcons"
+--- @param packDir string The root directory of the icon pack.
+--- @return string displayName Clean folder name for settings display.
+local function GetPackDisplayName(packDir)
+    local packName = packDir:match("/(.*)/")
     if packName then
-        packName = packName:match("(.*)/") or packName
-    else
-        packName = PackDirectory
+        return packName:match("(.*)/") or packName
     end
-
-    -- If this pack already existed in SavedVariables, preserve its custom load order
-    if settings.iconPacksData[PackDirectory] ~= nil then
-        local data = settings.iconPacksData[PackDirectory]
-        if data.packDisplayName == nil or data.packDisplayName == "" then
-            data.packDisplayName = packName
-        end
-        if data.packExampleTexture == nil or data.packExampleTexture == "" then
-            data.packExampleTexture = PackDirectory .. PackIcons[1]
-        end
-        if not data.loadOrder then
-            data.loadOrder = AbilityIconsFramework.GetHighestIconPackOrder() + 1
-        end
-        if AbilityIconsFramework.isInitialized then
-            AbilityIconsFramework.InitializeSortOrderEntries()
-            AbilityIconsFramework.ApplyPackLoadOrderChanges()
-        end
-        return
-    end
-
-    local highestOrder = 0
-    if AbilityIconsFramework.GetHighestIconPackOrder ~= nil then
-        highestOrder = AbilityIconsFramework.GetHighestIconPackOrder()
-    end
-
-    -- Brand new pack: assign it the next available load order at the bottom
-    settings.iconPacksData[PackDirectory] = {
-        packDisplayName = packName,
-        loadOrder = highestOrder + 1,
-        packExampleTexture = PackDirectory .. PackIcons[1],
-    }
-
-    if AbilityIconsFramework.isInitialized then
-        AbilityIconsFramework.InitializeSortOrderEntries()
-        AbilityIconsFramework.ApplyPackLoadOrderChanges()
-    end
+    return packDir
 end
 
-----------------------------
--- Priority Sort & Orders --
-----------------------------
+--------------------------------------------------------------------------------
+-- Priority Sort & Orders
+--------------------------------------------------------------------------------
 
+--- Finds the highest numeric loadOrder currently assigned in SavedVariables.
+--- Used to assign newly installed packs to the bottom of the priority ladder.
+--- @return number highestOrder The highest order number found, or 0.
 function AbilityIconsFramework.GetHighestIconPackOrder()
     local max = 0
     local settings = AbilityIconsFramework.GetSettings()
@@ -126,7 +64,79 @@ function AbilityIconsFramework.GetHighestIconPackOrder()
     return max
 end
 
--- Ascending sort comparator for LibAddonMenu reordering list (1 = top priority)
+--- Ensures a registered icon pack has a valid metadata table in SavedVariables.
+--- Handles user-friendly display name extraction, preview texture assignment,
+--- and assignation of the next available load order slot.
+--- @param settings table Active SavedVariables settings table.
+--- @param packDir string Root folder path of the pack.
+--- @param packIcons table Array of icon filenames provided by the pack.
+--- @return table? packData The validated metadata record.
+local function EnsurePackMetadata(settings, packDir, packIcons)
+    if not (settings and settings.iconPacksData and packDir) then return nil end
+    local packData = settings.iconPacksData[packDir]
+    local packName = GetPackDisplayName(packDir)
+    local exampleTexture = (packIcons and packIcons[1]) and (packDir .. packIcons[1]) or nil
+
+    if packData ~= nil then
+        if packData.packDisplayName == nil or packData.packDisplayName == "" then
+            packData.packDisplayName = packName
+        end
+        if packData.packExampleTexture == nil or packData.packExampleTexture == "" then
+            packData.packExampleTexture = exampleTexture
+        end
+        if not packData.loadOrder then
+            packData.loadOrder = AbilityIconsFramework.GetHighestIconPackOrder() + 1
+        end
+        return packData
+    end
+
+    local highestOrder = AbilityIconsFramework.GetHighestIconPackOrder()
+    packData = {
+        packDisplayName = packName,
+        loadOrder = highestOrder + 1,
+        packExampleTexture = exampleTexture,
+    }
+    settings.iconPacksData[packDir] = packData
+    return packData
+end
+
+--------------------------------------------------------------------------------
+-- Public Registration API
+--------------------------------------------------------------------------------
+
+--- Public Registration API: Other addons call this function to register their icon packs.
+---
+--- Example usage from an external pack:
+---   AbilityIconsFramework.AddCustomIconPack("/MyPack/icons/", { "ability_mage_001.dds", ... })
+---
+--- If called while in-game (after initialization), dynamically refreshes sort lists
+--- and applies texture overrides without requiring a /reloadui.
+---
+--- @param PackDirectory string Root folder path to the icon pack assets.
+--- @param PackIcons table Array of relative filenames inside the pack directory.
+function AbilityIconsFramework.AddCustomIconPack(PackDirectory, PackIcons)
+    if PackDirectory == nil or PackIcons == nil or #PackIcons == 0 then
+        return
+    end
+
+    -- Always mark pack as active in memory
+    AbilityIconsFramework.ENABLED_ICON_PACKS[PackDirectory] = PackIcons
+
+    local settings = AbilityIconsFramework.GetSettings()
+    if not (settings and settings.iconPacksData) then
+        return
+    end
+
+    EnsurePackMetadata(settings, PackDirectory, PackIcons)
+
+    if AbilityIconsFramework.isInitialized then
+        AbilityIconsFramework.InitializeSortOrderEntries()
+        AbilityIconsFramework.ApplyPackLoadOrderChanges()
+    end
+end
+
+--- Ascending sort comparator for the LibAddonMenu priority list (1 = top priority).
+--- Deterministic tie-breakers: loadOrder -> displayName -> directory path.
 local function packSortFuncAsc(t, a, b)
     if not (t and t[a] and t[b]) then return false end
     local orderA = t[a].loadOrder or 9999
@@ -143,14 +153,14 @@ local function packSortFuncAsc(t, a, b)
     return tostring(a) < tostring(b)
 end
 
--- Re-indexes and populates the ordered pack list for the settings UI
+--- Re-indexes and populates the ordered pack list for the LibAddonMenu settings UI.
+--- Mutates the existing table in-place so references held by LibAddonMenuOrderListBox remain valid.
 function AbilityIconsFramework.InitializeSortOrderEntries()
     local settings = AbilityIconsFramework.GetSettings()
     if not (settings and settings.iconPacksData) then return end
 
     -- Ensure any enabled packs that might be missing from iconPacksData are added
     if AbilityIconsFramework.ENABLED_ICON_PACKS then
-        local maxOrder = AbilityIconsFramework.GetHighestIconPackOrder()
         local missingPacks = {}
         for packDir in pairs(AbilityIconsFramework.ENABLED_ICON_PACKS) do
             if settings.iconPacksData[packDir] == nil then
@@ -159,19 +169,7 @@ function AbilityIconsFramework.InitializeSortOrderEntries()
         end
         table.sort(missingPacks)
         for _, packDir in ipairs(missingPacks) do
-            local packIcons = AbilityIconsFramework.ENABLED_ICON_PACKS[packDir]
-            local packName = packDir:match("/(.*)/")
-            if packName then
-                packName = packName:match("(.*)/") or packName
-            else
-                packName = packDir
-            end
-            maxOrder = maxOrder + 1
-            settings.iconPacksData[packDir] = {
-                packDisplayName = packName,
-                loadOrder = maxOrder,
-                packExampleTexture = (packIcons and packIcons[1]) and (packDir .. packIcons[1]) or nil,
-            }
+            EnsurePackMetadata(settings, packDir, AbilityIconsFramework.ENABLED_ICON_PACKS[packDir])
         end
     end
 
@@ -221,7 +219,7 @@ function AbilityIconsFramework.InitializeSortOrderEntries()
     end
 end
 
--- Saves user dragging / priority shifts from the LAM UI back into SavedVariables
+--- Saves user dragging / priority shifts from the LAM UI back into SavedVariables.
 function AbilityIconsFramework.UpdatePackLoadOrderFromSortEntries()
     local settings = AbilityIconsFramework.GetSettings()
     if not (settings and settings.iconPacksData) then return end
@@ -232,13 +230,16 @@ function AbilityIconsFramework.UpdatePackLoadOrderFromSortEntries()
     end
 end
 
-------------------------------
--- Iteration & Application  --
-------------------------------
+--------------------------------------------------------------------------------
+-- Texture Application & Reverse Priority Iteration
+--------------------------------------------------------------------------------
 
--- Custom iteration function going over icon pack data in reverse priority order.
--- In ApplyIconPacks, icon packs are applied from lowest priority (highest number) to highest priority (1),
--- so loadOrder = 1 is applied LAST and wins any conflicting textures.
+--- Descending priority comparator for ApplyIconPacks.
+---
+--- WHY REVERSE ORDER?
+---   In ApplyIconPacks(), icon packs are applied from lowest priority (highest number)
+---   to highest priority (1). This ensures that loadOrder = 1 is applied LAST,
+---   cleanly overwriting any identical textures from lower-priority packs!
 local packSortFunc = function(t, a, b)
     if not (t and t[a] and t[b]) then return false end
     local orderA = t[a].loadOrder or 9999
@@ -255,6 +256,9 @@ local packSortFunc = function(t, a, b)
     return tostring(a) > tostring(b)
 end
 
+--- Custom iterator yielding icon pack directories in reverse priority order.
+--- Lowest priority packs run first; priority #1 runs last.
+--- @return function iterator
 function AbilityIconsFramework.packPairs()
     local settings = AbilityIconsFramework.GetSettings()
     if not (settings and settings.iconPacksData) then
@@ -279,7 +283,7 @@ function AbilityIconsFramework.packPairs()
     end
 end
 
--- Registers icon replacements in priority order into BASE_GAME_ICONS_TO_REPLACE
+--- Registers icon replacements in priority order into BASE_GAME_ICONS_TO_REPLACE.
 function AbilityIconsFramework.ApplyIconPacks()
     for PackDirectory, _ in AbilityIconsFramework.packPairs() do
         for _, icon in ipairs(AbilityIconsFramework.ENABLED_ICON_PACKS[PackDirectory]) do
@@ -288,20 +292,24 @@ function AbilityIconsFramework.ApplyIconPacks()
     end
 end
 
--- Compiles full replacement dictionary from base assets, packs, and scribed abilities
+--- Compiles the complete replacement dictionary from base assets, packs, and scribed abilities.
 function AbilityIconsFramework.GenerateReplacementLists()
-    local replacementIcons = AbilityIconsFramework.REPLACEMENT_ICONS or {}
-    for _, icon in ipairs(replacementIcons) do
-        AbilityIconsFramework.BASE_GAME_ICONS_TO_REPLACE[AbilityIconsFramework.esoIcon(icon)] = AbilityIconsFramework
-        .addonIcon(icon)
+    local target = AbilityIconsFramework.BASE_GAME_ICONS_TO_REPLACE
+    ZO_ClearTable(target)
+
+    -- Fast copy from precomputed base icons table; eliminates 1,818 runtime string concatenations
+    local baseMap = AbilityIconsFramework.GetPrecomputedBaseIcons()
+    for k, v in pairs(baseMap) do
+        target[k] = v
     end
+
     AbilityIconsFramework.ApplyIconPacks()
     if AbilityIconsFramework.GenerateScribedSkillsIcons then
         AbilityIconsFramework.GenerateScribedSkillsIcons()
     end
 end
 
--- Flushes and re-applies all textures whenever the user changes pack priority order
+--- Flushes all redirects and re-applies textures whenever the user reorders packs.
 function AbilityIconsFramework.ApplyPackLoadOrderChanges()
     AbilityIconsFramework.ResetAllTextureRedirects()
     AbilityIconsFramework.GenerateReplacementLists()

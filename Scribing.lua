@@ -1,18 +1,39 @@
-﻿-- Ability Icons Framework (AIF) - Scribing Subsystem
--- Dynamic icon resolution for Scribing / Grimoire abilities.
--- Inspects your chosen Focus Script (Flame, Frost, Shock, Bleed, Taunt, Healing, etc.)
--- and swaps the generic grimoire texture with an icon that actually represents what the spell does.
+-- =============================================================================
+-- Ability Icons Framework (AIF) - Dynamic Scribing & Grimoire Subsystem
+-- =============================================================================
+-- Solves one of Scribing's greatest visual disappointments: by default, Zenimax
+-- gives every Grimoire a single generic icon. Whether your Banner Bearer rains
+-- fiery doom, frostbite, shock storms, or healing buffs, vanilla ESO shows the
+-- exact same banner texture.
+--
+-- This subsystem inspects the player's slotted Focus Script (Flame, Frost, Shock,
+-- Bleed, Taunt, Healing, etc.) across 5 client languages, and dynamically swaps
+-- the generic grimoire texture for an icon that actually tells you what your spell does.
+-- =============================================================================
+
 --- @class (partial) AbilityIconsFramework
 AbilityIconsFramework = AbilityIconsFramework or {}
 local AbilityIconsFramework = AbilityIconsFramework
 
+local pairs                             = pairs
+local string_find                       = string.find
+local zo_strlower                       = zo_strlower
+local IsCraftedAbilityScribed           = IsCraftedAbilityScribed
+local GetCraftedAbilityActiveScriptIds   = GetCraftedAbilityActiveScriptIds
+local GetCraftedAbilityScriptDisplayName = GetCraftedAbilityScriptDisplayName
+
 local DEFAULT_ICONS = AbilityIconsFramework.DEFAULT_ICONS
-local EFFECT = AbilityIconsFramework.EFFECT or AbilityIconsFramework.GetEffectsList()
+local EFFECT        = AbilityIconsFramework.EFFECT
 
-----------------------------------
--- Scribed Skills Configuration --
-----------------------------------
+--------------------------------------------------------------------------------
+-- Scribed Skills Configuration & Texture Mapping Matrix
+--------------------------------------------------------------------------------
 
+--- Builds the master lookup matrix for all 12 player-craftable Grimoires.
+--- Each Grimoire entry pairs its vanilla base texture with:
+---   1. SCRIBING_ID_KEY: The numeric craftedAbilityId used by ESO's Scribing engine.
+---   2. EFFECT.<TYPE>: High-resolution replacement textures for each viable Focus Script.
+---   3. EFFECT.DEFAULT: Fallback texture if no Focus Script is chosen or unrecognized.
 function AbilityIconsFramework.GenerateScribedSkillsIcons()
 
     AbilityIconsFramework.CUSTOM_ABILITY_ICONS[DEFAULT_ICONS.BANNER_BEARER] = {
@@ -216,9 +237,9 @@ local effectTranslations = {
         ["heal"] = "heilung",
         ["resources"] = "ressourcen",
         ["ultimate"] = "ultimativ",
-        ["stun"] = "betÃ¤ubung",
+        ["stun"] = "betäubung",
         ["immobilize"] = "festhalten",
-        ["knockback"] = "rÃ¼ckstoÃŸ",
+        ["knockback"] = "rückstoß",
         ["dispel"] = "bannen",
         ["shield"] = "schild",
         ["physical"] = "physisch",
@@ -239,7 +260,7 @@ local effectTranslations = {
         ["heal"] = "soin",
         ["resources"] = "ressources",
         ["ultimate"] = "ultime",
-        ["stun"] = "Ã©tourdissement",
+        ["stun"] = "étourdissement",
         ["immobilize"] = "immobiliser",
         ["knockback"] = "repousse",
         ["dispel"] = "dissiper",
@@ -258,108 +279,156 @@ local effectTranslations = {
         ["flame"] = "fuego",
         ["frost"] = "escarcha",
         ["shock"] = "descarga",
-        ["magic"] = "mÃ¡gic",
+        ["magic"] = "mágic",
         ["heal"] = "cura",
         ["resources"] = "recursos",
-        ["ultimate"] = "habilidad mÃ¡xima",
+        ["ultimate"] = "habilidad máxima",
         ["stun"] = "aturdimiento",
         ["immobilize"] = "inmovilizar",
         ["knockback"] = "empuj",
         ["dispel"] = "disipar",
         ["shield"] = "escudo",
-        ["physical"] = "fÃ­sico",
+        ["physical"] = "físico",
         ["multi-target"] = "multiobjetivo",
         ["bleed"] = "sangrado",
         ["trauma"] = "trauma",
         ["poison"] = "veneno",
         ["disease"] = "enfermedad",
-        ["mitigation"] = "mitigaciÃ³n",
+        ["mitigation"] = "mitigación",
         ["taunt"] = "provocar",
-        ["pull"] = "atracciÃ³n",
+        ["pull"] = "atracción",
     },
     ["ru"] = {
-        ["flame"] = "Ð¾Ð³Ð½ÐµÐ½Ð½Ñ‹Ð¹",
-        ["frost"] = "Ð¼Ð¾Ñ€Ð¾Ð·",
-        ["shock"] = "ÑÐ»ÐµÐºÑ‚Ñ€Ð¸Ñ‡ÐµÑÑ‚Ð²Ð¾",
-        ["magic"] = "Ð¼Ð°Ð³Ð¸Ñ‡ÐµÑÐºÐ¸Ð¹",
-        ["heal"] = "Ð¸ÑÑ†ÐµÐ»ÐµÐ½Ð¸Ðµ",
-        ["resources"] = "Ñ€ÐµÑÑƒÑ€Ñ",
-        ["ultimate"] = "ÑÑƒÐ¿ÐµÑ€ÑÐ¿Ð¾ÑÐ¾Ð±Ð½Ð¾ÑÑ‚Ð¸",
-        ["stun"] = "Ð¾Ð³Ð»ÑƒÑˆÐµÐ½Ð¸Ðµ",
-        ["immobilize"] = "Ð¾Ð±ÐµÐ·Ð´Ð²Ð¸Ð¶Ð¸Ð²Ð°Ð½Ð¸Ðµ",
-        ["knockback"] = "Ð¾Ñ‚Ð±Ñ€Ð°ÑÑ‹Ð²Ð°Ð½Ð¸Ðµ",
-        ["dispel"] = "Ñ€Ð°ÑÑÐµÐ¸Ð²Ð°Ð½Ð¸Ðµ",
-        ["shield"] = "Ñ‰Ð¸Ñ‚",
-        ["physical"] = "Ñ„Ð¸Ð·Ð¸Ñ‡ÐµÑÐºÐ¸Ð¹",
-        ["multi-target"] = "Ð½ÐµÑÐºÐ¾Ð»ÑŒÐºÐ¸Ð¼ Ñ†ÐµÐ»ÑÐ¼",
-        ["bleed"] = "ÐºÑ€Ð¾Ð²Ð¾Ñ‚ÐµÑ‡ÐµÐ½Ð¸Ñ",
-        ["trauma"] = "Ñ€Ð°Ð½Ð°",
-        ["poison"] = "ÑÐ´",
-        ["disease"] = "Ð±Ð¾Ð»ÐµÐ·Ð½ÐµÑ‚Ð²Ð¾Ñ€Ð½Ñ‹Ð¹",
-        ["mitigation"] = "ÑƒÐ²ÐµÐ»Ð¸Ñ‡ÐµÐ½Ð¸Ðµ ÑÑ„Ñ„ÐµÐºÑ‚Ð¸Ð²Ð½Ð¾ÑÑ‚Ð¸",
-        ["taunt"] = "Ð¿Ñ€Ð¾Ð²Ð¾Ñ†Ð¸Ñ€Ð¾Ð²Ð°Ð½Ð¸Ðµ",
-        ["pull"] = "Ð¿Ñ€Ð¸Ñ‚ÑÐ¶ÐµÐ½Ð¸Ðµ",
+        ["flame"] = "огненный",
+        ["frost"] = "мороз",
+        ["shock"] = "электричество",
+        ["magic"] = "магический",
+        ["heal"] = "исцеление",
+        ["resources"] = "ресурс",
+        ["ultimate"] = "суперспособности",
+        ["stun"] = "оглушение",
+        ["immobilize"] = "обездвиживание",
+        ["knockback"] = "отбрасывание",
+        ["dispel"] = "рассеивание",
+        ["shield"] = "щит",
+        ["physical"] = "физический",
+        ["multi-target"] = "нескольким целям",
+        ["bleed"] = "кровотечения",
+        ["trauma"] = "рана",
+        ["poison"] = "яд",
+        ["disease"] = "болезнетворный",
+        ["mitigation"] = "увеличение эффективности",
+        ["taunt"] = "провоцирование",
+        ["pull"] = "притяжение",
     },
 }
 
-------------------------------
--- Scribing Mapping Methods --
-------------------------------
+-- Cache active language translation table once at file load
+local currentLang = zo_strlower(GetCVar("language.2") or "en")
+local activeTranslations = effectTranslations[currentLang] or effectTranslations["en"]
 
---- Maps the given scriptName and defaultIcon to their corresponding custom icon.
---- @param scriptName string The name of the focus script based on which the custom icon will be applied.
---- @param defaultIcon string The path of the base game icon to be replaced with our own.
---- @return string? abilityIcon The path of the icon to be applied to the skill in question.
-function AbilityIconsFramework.MapScriptToIcon(scriptName, defaultIcon)
+--------------------------------------------------------------------------------
+-- Dynamic Scribing Script-to-Icon Mapping Engine
+--------------------------------------------------------------------------------
+
+-- Fast memoization cache: maps numeric primaryScriptId -> canonical effectKey (e.g., 5 -> "flame").
+-- Once a player's Focus Script ID is resolved, subsequent checks bypass all string comparisons.
+local scriptIdToEffect = {}
+
+--- Maps a Focus Script's display name and Grimoire base icon to its custom elemental icon.
+---
+--- How this works:
+---   1. Fast Path: If we have already seen this numeric primaryScriptId, perform an
+---      instant O(1) table lookup using our memoized scriptIdToEffect cache.
+---   2. Slow Path: If seeing this script for the first time, search the localized script
+---      name against the active client language dictionary (English, German, French,
+---      Spanish, Russian) to identify the damage type / mechanic.
+---   3. Cache the resolved effectKey to primaryScriptId so we never scan strings again.
+---
+--- @param scriptName string The localized display name of the active Focus Script.
+--- @param defaultIcon string The vanilla base icon path of the Grimoire (e.g., "ability_grimoire_support.dds").
+--- @param primaryScriptId number? The unique numeric ID of the active Focus Script.
+--- @return string? replacementTexture The redirected texture path, or default icon if unmapped.
+function AbilityIconsFramework.MapScriptToIcon(scriptName, defaultIcon, primaryScriptId)
     local customIcons = AbilityIconsFramework.CUSTOM_ABILITY_ICONS[defaultIcon]
     if not customIcons then
         return nil
     end
 
-    local currentLang = string.lower(GetCVar("language.2") or "en")
-    scriptName = string.lower(scriptName)
-    local translations = effectTranslations[currentLang] or effectTranslations["en"]
+    -- Fast path: if primaryScriptId was already resolved to an effect, do instant O(1) lookup
+    if primaryScriptId and primaryScriptId > 0 and scriptIdToEffect[primaryScriptId] then
+        local effectKey = scriptIdToEffect[primaryScriptId]
+        if customIcons[effectKey] then
+            return customIcons[effectKey]
+        end
+    end
+
+    if not scriptName or scriptName == "" then
+        return customIcons[EFFECT.DEFAULT]
+    end
+
+    scriptName = zo_strlower(scriptName)
 
     for key, value in pairs(customIcons) do
-        local translatedEffect = translations[key]
-        if translatedEffect and string.find(scriptName, translatedEffect, 1, true) then
+        local translatedEffect = activeTranslations[key]
+        if translatedEffect and string_find(scriptName, translatedEffect, 1, true) then
+            if primaryScriptId and primaryScriptId > 0 then
+                scriptIdToEffect[primaryScriptId] = key
+            end
             return value
         end
     end
 
-    return customIcons[AbilityIconsFramework.DEFAULT]
+    if primaryScriptId and primaryScriptId > 0 then
+        scriptIdToEffect[primaryScriptId] = EFFECT.DEFAULT
+    end
+    return customIcons[EFFECT.DEFAULT]
 end
 
+--- Iterates through all 12 Scribing Grimoires and updates texture redirection.
+---
+--- For each Grimoire:
+---   - If scribing icons are enabled and the ability is unlocked/crafted on this character,
+---     queries GetCraftedAbilityActiveScriptIds to find the slotted Focus Script.
+---   - Redirects the Grimoire's base icon to the matching elemental/utility texture.
+---   - If custom scribing is disabled in settings, cleanly resets the texture back to vanilla.
 function AbilityIconsFramework.UpdateDefaultScribingIcons()
-    local EffectsList = AbilityIconsFramework.GetEffectsList()
-    if EffectsList == nil then return end
+    local settings = AbilityIconsFramework.GetSettings()
+    if not settings then return end
+
+    local showCustom = settings.showCustomScribeIcons
 
     for BaseIcon, IconDataList in pairs(AbilityIconsFramework.CUSTOM_ABILITY_ICONS) do
-        local CustomDefaultIcon = IconDataList[EffectsList.DEFAULT]
-        local CustomScribedIcon = nil
+        if showCustom then
+            local CustomScribedIcon = nil
+            local scribingId = IconDataList[AbilityIconsFramework.SCRIBING_ID_KEY]
 
-        if IsCraftedAbilityScribed(IconDataList[AbilityIconsFramework.SCRIBING_ID_KEY]) then
-            local primaryScriptId = GetCraftedAbilityActiveScriptIds(IconDataList[AbilityIconsFramework.SCRIBING_ID_KEY])
-            local scriptName = GetCraftedAbilityScriptDisplayName(primaryScriptId)
-            CustomScribedIcon = AbilityIconsFramework.MapScriptToIcon(scriptName, BaseIcon) or nil
-        end
+            if scribingId and IsCraftedAbilityScribed(scribingId) then
+                local primaryScriptId = GetCraftedAbilityActiveScriptIds(scribingId)
+                local scriptName = GetCraftedAbilityScriptDisplayName(primaryScriptId)
+                CustomScribedIcon = AbilityIconsFramework.MapScriptToIcon(scriptName, BaseIcon, primaryScriptId)
+            end
 
-        if CustomScribedIcon ~= nil and AbilityIconsFramework.GetSettings().showCustomScribeIcons then
-            RedirectTexture(BaseIcon, CustomScribedIcon)
-        elseif CustomDefaultIcon ~= nil and AbilityIconsFramework.GetSettings().showCustomScribeIcons then
-            RedirectTexture(BaseIcon, CustomDefaultIcon)
+            local CustomDefaultIcon = IconDataList[EFFECT.DEFAULT]
+            if CustomScribedIcon ~= nil then
+                AbilityIconsFramework.RedirectTexture(BaseIcon, CustomScribedIcon)
+            elseif CustomDefaultIcon ~= nil then
+                AbilityIconsFramework.RedirectTexture(BaseIcon, CustomDefaultIcon)
+            else
+                AbilityIconsFramework.RedirectTexture(BaseIcon, BaseIcon)
+            end
         else
-            RedirectTexture(BaseIcon, BaseIcon)
+            AbilityIconsFramework.RedirectTexture(BaseIcon, BaseIcon)
         end
     end
 end
 
+--- Callback triggered whenever the player crafts or modifies a Grimoire at a Scribing Altar.
+--- Re-evaluates all scribed abilities and repaints action bar slots immediately.
 function AbilityIconsFramework.OnScribingUpdate()
-    if AbilityIconsFramework.GetSettings().showCustomScribeIcons then
-        AbilityIconsFramework.SetOptionCustomIcons(false)
-        AbilityIconsFramework.SetOptionCustomIcons(true)
+    local settings = AbilityIconsFramework.GetSettings()
+    if settings and settings.showCustomScribeIcons then
+        AbilityIconsFramework.UpdateDefaultScribingIcons()
     end
-
     AbilityIconsFramework.UpdateAllSlots()
 end
-

@@ -1,25 +1,4 @@
 local strings = {
-    -- Potion Names (Legacy & Standard)
-    HP_POTION_NAME_3              = "Schluck des Heldentums",
-    HP_POTION_NAME_10             = "Tinktur des Heldentums",
-    HP_POTION_NAME_20             = "Trunk des Heldentums",
-    HP_POTION_NAME_30             = "Trank des Heldentums",
-    HP_POTION_NAME_40             = "Lösung des Heldentums",
-    HP_POTION_NAME_CP10           = "Elixier des Heldentums",
-    HP_POTION_NAME_CP50           = "Panazee des Heldentums",
-    HP_POTION_NAME_CP100          = "Destillat des Heldentums",
-    HP_POTION_NAME_CP150          = "Essenz des Heldentums",
-
-    SI_AIF_POTION_NAME_3          = "Schluck des Heldentums",
-    SI_AIF_POTION_NAME_10         = "Tinktur des Heldentums",
-    SI_AIF_POTION_NAME_20         = "Trunk des Heldentums",
-    SI_AIF_POTION_NAME_30         = "Trank des Heldentums",
-    SI_AIF_POTION_NAME_40         = "Lösung des Heldentums",
-    SI_AIF_POTION_NAME_CP10       = "Elixier des Heldentums",
-    SI_AIF_POTION_NAME_CP50       = "Panazee des Heldentums",
-    SI_AIF_POTION_NAME_CP100      = "Destillat des Heldentums",
-    SI_AIF_POTION_NAME_CP150      = "Essenz des Heldentums",
-
     -- Settings Menu
     SI_AIF_PANEL_NAME             = "Ability Icons Framework",
     SI_AIF_PANEL_DESC             = "Framework zur Anpassung von Fähigkeits-Icons und Kampf-UI.",
@@ -27,7 +6,6 @@ local strings = {
     SI_AIF_GLOBAL_SETTINGS        = "Dieselben Einstellungen für alle Charaktere verwenden",
     SI_AIF_SCRIBING_ICONS         = "Benutzerdefinierte Schriftlehre-Icons verwenden",
     SI_AIF_BASE_GAME_ICONS        = "Grundspiel-Icons ersetzen",
-    SI_AIF_HEROISM_POTIONS        = "Icons für Heldentum-Tränke aktivieren",
     SI_AIF_RESOLUTION             = "Auflösung der Grundspiel-Icons",
     SI_AIF_RESOLUTION_TIP         = "Texturauflösung für Standard-Icons",
     SI_AIF_RESOLUTION_WARN        = "Erfordert /reloadui, um Änderungen anzuwenden",
@@ -46,6 +24,5 @@ local strings = {
 }
 
 for stringId, stringValue in pairs(strings) do
-    ZO_CreateStringId(stringId, stringValue)
-    SafeAddVersion(stringId, 1)
+    SafeAddString(_G[stringId], stringValue, 1)
 end
