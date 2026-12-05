@@ -1,5 +1,10 @@
 # Ability Icons Framework (AIF)
 
+[![Version](https://img.shields.io/badge/version-2.1.0-blue.svg)](https://github.com/Kwiebe-Kwibus/AbilityIconsFramework)
+[![Author](https://img.shields.io/badge/author-Kwiebe--Kwibus%20%26%20Asquart-e6202d.svg)](https://github.com/Kwiebe-Kwibus)
+[![Game](https://img.shields.io/badge/ESO-APIVersion%20101051%20101052-gold.svg)](https://www.esoui.com/downloads/info4061-AbilityIconsFramework.html)
+[![License: Artistic-2.0](https://img.shields.io/badge/License-Artistic--2.0-yellow.svg)](LICENSE)
+
 An Elder Scrolls Online addon that replaces ability icons with higher-resolution textures, updates Scribing Grimoire icons to match their active Focus Script, and lets external icon packs register custom replacements with a configurable load order.
 
 ESOUI page: [Ability Icons Framework](https://www.esoui.com/downloads/info4061-AbilityIconsFramework.html)
