@@ -282,5 +282,8 @@ end
 function AbilityIconsFramework.SetOptionMismatchedIcons(value)
     AbilityIconsFramework.GetSettings().replaceMismatchedBaseIcons = value
     AbilityIconsFramework.ReplaceMismatchedIcons()
+    if AbilityIconsFramework.RefreshInventoryPowerPotions then
+        AbilityIconsFramework.RefreshInventoryPowerPotions()
+    end
     AbilityIconsFramework.UpdateAllSlots()
 end

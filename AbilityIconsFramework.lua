@@ -24,7 +24,7 @@ local zo_callLater            = zo_callLater
 -- Declarations & Versioning
 --------------------------------------------------------------------------------
 
-local ADDON_VERSION = "2.1.0"
+local ADDON_VERSION = "2.1.2"
 
 AbilityIconsFramework.version = ADDON_VERSION
 AbilityIconsFramework.name    = "AbilityIconsFramework"
@@ -134,6 +134,7 @@ function AbilityIconsFramework.OnAddOnLoaded(eventCode, addOnName)
     EVENT_MANAGER:UnregisterForEvent(AbilityIconsFramework.name, EVENT_ADD_ON_LOADED)
 
     AbilityIconsFramework.InitializeSettings()
+    AbilityIconsFramework.InitializePowerPotions()
     AbilityIconsFramework.CreateSlashCommands()
 
     -- Re-apply scribed icons whenever you finish crafting a new Grimoire at the Scribing altar.
@@ -152,7 +153,10 @@ function AbilityIconsFramework.OnAddOnLoaded(eventCode, addOnName)
             -- Deferred update: gives third-party action bar addons (like FancyActionBar+)
             -- and inventory managers a brief moment to finish their own initial layouts
             -- so our texture overrides aren't immediately clobbered by their startup logic.
-            zo_callLater(AbilityIconsFramework.UpdateAllSlots, 100)
+            zo_callLater(function()
+                AbilityIconsFramework.RefreshInventoryPowerPotions()
+                AbilityIconsFramework.UpdateAllSlots()
+            end, 100)
         end)
 end
 
