@@ -24,19 +24,22 @@
 -- =============================================================================
 
 --- @class (partial) AbilityIconsFramework
-AbilityIconsFramework = AbilityIconsFramework or {}
-local AbilityIconsFramework = AbilityIconsFramework
+AbilityIconsFramework                     = AbilityIconsFramework or {}
+local AbilityIconsFramework               = AbilityIconsFramework
 
 local math_floor                          = math.floor
 local pairs                               = pairs
 local select                              = select
 local tonumber                            = tonumber
 local zo_strsplit                         = zo_strsplit
+local ZO_ClearTable                       = ZO_ClearTable
+local ZO_PostHook                         = ZO_PostHook
 local GetAlchemyResultingItemLink         = GetAlchemyResultingItemLink
 local GetAttachedItemLink                 = GetAttachedItemLink
 local GetBuybackItemLink                  = GetBuybackItemLink
 local GetGuildSpecificItemLink            = GetGuildSpecificItemLink
 local GetItemLink                         = GetItemLink
+local GetItemType                         = GetItemType
 local GetItemLinkItemType                 = GetItemLinkItemType
 local GetLastCraftingResultItemLink       = GetLastCraftingResultItemLink
 local GetLootItemLink                     = GetLootItemLink
@@ -50,28 +53,47 @@ local GetTradingHouseSearchResultItemLink = GetTradingHouseSearchResultItemLink
 -- Constants & Cache
 --------------------------------------------------------------------------------
 
-local EFFECT_RESTORE_MAGICKA = 3
-local EFFECT_RESTORE_STAMINA = 5
+local EFFECT_RESTORE_MAGICKA              = 3
+local EFFECT_RESTORE_STAMINA              = 5
 
-local FAMILY_MAP = {
-    ["005"] = { magicka = "002", stamina = "003" }, -- Classic: Power
-    ["012"] = { magicka = "009", stamina = "010" }, -- Ornate:  Critical
-}
-
-local VALID_TIERS = {
-    ["001"] = true,
-    ["002"] = true,
-    ["003"] = true,
-    ["004"] = true,
-    ["005"] = true,
-}
+local POTION_ICON_LOOKUP                  = {}
+do
+    local families = {
+        { source = "005", magicka = "002", stamina = "003" },
+        { source = "012", magicka = "009", stamina = "010" },
+    }
+    local tiers = { "001", "002", "003", "004", "005" }
+    for _, fam in pairs(families) do
+        for _, tier in pairs(tiers) do
+            local key = AbilityIconsFramework.esoIcon("consumable_potion_" .. fam.source .. "_type_" .. tier .. ".dds")
+            POTION_ICON_LOOKUP[key] = {
+                magicka = AbilityIconsFramework.esoIcon("consumable_potion_" .. fam.magicka .. "_type_" .. tier .. ".dds"),
+                stamina = AbilityIconsFramework.esoIcon("consumable_potion_" .. fam.stamina .. "_type_" .. tier .. ".dds"),
+            }
+        end
+    end
+end
 
 -- Captured original engine APIs (populated in InitializePowerPotions)
 local ZO_GetItemInfo
 local ZO_GetItemLinkInfo
 
--- Fast lookup cache: itemLink -> canonical icon path string, or false if not overridden
+-- Fast bounded lookup cache: potion itemLink -> canonical icon path string
+-- Only matching potion overrides are cached; non-potions are never stored (A13).
+local MAX_LINK_CACHE_SIZE = 512
 local linkIconCache = {}
+local linkIconCacheCount = 0
+
+local function CachePotionIcon(itemLink, iconPath)
+    if linkIconCache[itemLink] == nil then
+        if linkIconCacheCount >= MAX_LINK_CACHE_SIZE then
+            ZO_ClearTable(linkIconCache)
+            linkIconCacheCount = 0
+        end
+        linkIconCacheCount = linkIconCacheCount + 1
+    end
+    linkIconCache[itemLink] = iconPath
+end
 
 --------------------------------------------------------------------------------
 -- Helpers & Potion Effect Inspection
@@ -80,20 +102,6 @@ local linkIconCache = {}
 local function IsEnabled()
     local settings = AbilityIconsFramework.GetSettings()
     return settings ~= nil and settings.replaceMismatchedBaseIcons == true
-end
-
---- Checks whether an icon path belongs to a recolorable potion family (005 or 012)
---- and returns its normalized family ("005"|"012") and tier ("001".."005").
---- @param origIcon string?
---- @return string? family
---- @return string? tier
-local function MatchPotionFamilyAndTier(origIcon)
-    if not origIcon or origIcon == "" then return nil, nil end
-    local family, tier = origIcon:lower():match("consumable_potion_(%d+)_type_(%d+)%.dds")
-    if family and FAMILY_MAP[family] and VALID_TIERS[tier] then
-        return family, tier
-    end
-    return nil, nil
 end
 
 --- Extracts the 21st colon-delimited field (alchemy potionData) from an ESO itemLink.
@@ -106,13 +114,11 @@ local function GetPotionDataFromItemLink(itemLink)
     return tonumber(result) or 0
 end
 
---- Resolves the resource-specific icon path for a Power (005) or Critical (012)
---- potion itemLink. Returns nil when disabled, non-matching, or restoring both/neither.
+--- Internal resolver (assumes caller already verified IsEnabled()).
 --- @param itemLink string?
 --- @param origIcon string? Optional pre-fetched unmodified base-game icon path.
 --- @return string? iconPath
-function AbilityIconsFramework.GetPowerPotionIcon(itemLink, origIcon)
-    if not IsEnabled() then return nil end
+local function ResolvePowerPotionIcon(itemLink, origIcon)
     if not itemLink or itemLink == "" then return nil end
 
     local cached = linkIconCache[itemLink]
@@ -121,23 +127,21 @@ function AbilityIconsFramework.GetPowerPotionIcon(itemLink, origIcon)
     end
 
     if GetItemLinkItemType(itemLink) ~= ITEMTYPE_POTION then
-        linkIconCache[itemLink] = false
         return nil
     end
 
     if not origIcon then
-        origIcon = ZO_GetItemLinkInfo(itemLink)
+        local getLinkInfo = ZO_GetItemLinkInfo or GetItemLinkInfo
+        origIcon = getLinkInfo(itemLink)
     end
 
-    local family, tier = MatchPotionFamilyAndTier(origIcon)
-    if not family then
-        linkIconCache[itemLink] = false
+    local targets = origIcon and POTION_ICON_LOOKUP[origIcon]
+    if not targets then
         return nil
     end
 
     local potionData = GetPotionDataFromItemLink(itemLink)
     if potionData == 0 then
-        linkIconCache[itemLink] = false
         return nil
     end
 
@@ -149,32 +153,52 @@ function AbilityIconsFramework.GetPowerPotionIcon(itemLink, origIcon)
     local hasMagicka = (e1 == EFFECT_RESTORE_MAGICKA or e2 == EFFECT_RESTORE_MAGICKA or e3 == EFFECT_RESTORE_MAGICKA)
     local hasStamina = (e1 == EFFECT_RESTORE_STAMINA or e2 == EFFECT_RESTORE_STAMINA or e3 == EFFECT_RESTORE_STAMINA)
 
-    local mapping = FAMILY_MAP[family]
-    local targetFamily
+    local iconPath
     if hasMagicka and not hasStamina then
-        targetFamily = mapping.magicka
+        iconPath = targets.magicka
     elseif hasStamina and not hasMagicka then
-        targetFamily = mapping.stamina
+        iconPath = targets.stamina
     else
-        linkIconCache[itemLink] = false
+        CachePotionIcon(itemLink, false)
         return nil
     end
 
-    local iconPath = AbilityIconsFramework.esoIcon("consumable_potion_" .. targetFamily .. "_type_" .. tier .. ".dds")
-    linkIconCache[itemLink] = iconPath
+    CachePotionIcon(itemLink, iconPath)
     return iconPath
+end
+
+--- Resolves the resource-specific icon path for a Power (005) or Critical (012)
+--- potion itemLink. Returns nil when disabled, non-matching, or restoring both/neither.
+--- @param itemLink string?
+--- @param origIcon string? Optional pre-fetched unmodified base-game icon path.
+--- @return string? iconPath
+function AbilityIconsFramework.GetPowerPotionIcon(itemLink, origIcon)
+    if not IsEnabled() then return nil end
+    return ResolvePowerPotionIcon(itemLink, origIcon)
 end
 
 --------------------------------------------------------------------------------
 -- Tooltip & Inventory Hooks
 --------------------------------------------------------------------------------
 
+local function GetBagItemLinkDefault(bagId, slotIndex)
+    return GetItemLink(bagId, slotIndex, LINK_STYLE_DEFAULT)
+end
+
+local function GetTradeItemLinkDefault(who, tradeIndex)
+    return GetTradeItemLink(who, tradeIndex, LINK_STYLE_DEFAULT)
+end
+
+local function GetAttachedItemLinkDefault(mailId, attachIndex)
+    return GetAttachedItemLink(mailId, attachIndex, LINK_STYLE_DEFAULT)
+end
+
 local tooltipFunctions = {
-    ["SetBagItem"]                = GetItemLink,
-    ["SetTradeItem"]              = GetTradeItemLink,
+    ["SetBagItem"]                = GetBagItemLinkDefault,
+    ["SetTradeItem"]              = GetTradeItemLinkDefault,
     ["SetBuybackItem"]            = GetBuybackItemLink,
     ["SetStoreItem"]              = GetStoreItemLink,
-    ["SetAttachedMailItem"]       = GetAttachedItemLink,
+    ["SetAttachedMailItem"]       = GetAttachedItemLinkDefault,
     ["SetLootItem"]               = GetLootItemLink,
     ["SetTradingHouseItem"]       = GetTradingHouseSearchResultItemLink,
     ["SetTradingHouseListing"]    = GetTradingHouseListingItemLink,
@@ -188,17 +212,15 @@ local function ReturnItemLink(itemLink)
 end
 
 local function HookTooltipMethod(tooltipControl, method, linkFunc)
-    local origMethod = tooltipControl[method]
-
-    tooltipControl[method] = function(self, ...)
-        origMethod(self, ...)
+    if not (tooltipControl and tooltipControl[method]) then return end
+    ZO_PostHook(tooltipControl, method, function(self, ...)
         if not IsEnabled() then return end
         local link = linkFunc(...)
-        local icon = AbilityIconsFramework.GetPowerPotionIcon(link)
+        local icon = ResolvePowerPotionIcon(link)
         if icon then
             ZO_ItemIconTooltip_OnAddGameData(self, TOOLTIP_GAME_DATA_ITEM_ICON, icon)
         end
-    end
+    end)
 end
 
 local function InitializeTooltipHooks()
@@ -207,186 +229,183 @@ local function InitializeTooltipHooks()
     end
     HookTooltipMethod(ItemTooltip, "SetLink", ReturnItemLink)
     HookTooltipMethod(PopupTooltip, "SetLink", ReturnItemLink)
+
+    -- Gamepad alchemy workbench uses LayoutAlchemyPreview on ZO_CraftingTooltip_Gamepad (A08).
+    -- GAMEPAD_ALCHEMY.tooltip.tip is a UI userdata control (not a Lua table), so use ZO_PostHook.
+    if GAMEPAD_ALCHEMY and GAMEPAD_ALCHEMY.tooltip and GAMEPAD_ALCHEMY.tooltip.tip then
+        ZO_PostHook(GAMEPAD_ALCHEMY.tooltip.tip, "LayoutAlchemyPreview",
+            function(tooltip, itemLink, _, prospectiveAlchemyResult)
+                if not IsEnabled() then return end
+                if prospectiveAlchemyResult ~= PROSPECTIVE_ALCHEMY_RESULT_KNOWN or not itemLink or itemLink == "" then return end
+                if not tooltip.icon then return end
+                local icon = ResolvePowerPotionIcon(itemLink)
+                if icon then
+                    tooltip.icon:SetTexture(icon)
+                end
+            end)
+    end
 end
 
---- Updates or restores already-cached SHARED_INVENTORY slots so inventory/bank
---- UIs immediately reflect Power & Critical potion overrides when initialized
---- or when `replaceMismatchedBaseIcons` is toggled.
+local SLOT_UPDATE_THRESHOLD = 10
+
 function AbilityIconsFramework.RefreshInventoryPowerPotions()
-    if not ZO_GetItemInfo then return end
+    if not (ZO_GetItemInfo and SHARED_INVENTORY and SHARED_INVENTORY.bagCache) then return end
 
     local enabled = IsEnabled()
     for bagId, bagSlots in pairs(SHARED_INVENTORY.bagCache) do
-        local dirty = false
+        local dirtySlots = nil
+        local dirtyCount = 0
         for slotIndex, slotData in pairs(bagSlots) do
-            if slotData then
+            if slotData and GetItemType(bagId, slotIndex) == ITEMTYPE_POTION then
                 local origIcon = ZO_GetItemInfo(bagId, slotIndex)
-                if MatchPotionFamilyAndTier(origIcon) then
+                if origIcon and POTION_ICON_LOOKUP[origIcon] then
                     local targetIcon = origIcon
                     if enabled then
-                        local newIcon = AbilityIconsFramework.GetPowerPotionIcon(GetItemLink(bagId, slotIndex), origIcon)
+                        local newIcon = ResolvePowerPotionIcon(
+                            GetItemLink(bagId, slotIndex, LINK_STYLE_DEFAULT), origIcon)
                         if newIcon then
                             targetIcon = newIcon
                         end
                     end
                     if slotData.iconFile ~= targetIcon then
                         slotData.iconFile = targetIcon
-                        dirty = true
+                        dirtyCount = dirtyCount + 1
+                        if dirtyCount <= SLOT_UPDATE_THRESHOLD then
+                            if not dirtySlots then dirtySlots = {} end
+                            dirtySlots[dirtyCount] = slotIndex
+                        end
                     end
                 end
             end
         end
 
-        if dirty then
+        if dirtyCount > SLOT_UPDATE_THRESHOLD then
             SHARED_INVENTORY:FireCallbacks("FullInventoryUpdate", bagId)
+        elseif dirtyCount > 0 then
+            for i = 1, dirtyCount do
+                local slotIndex = dirtySlots[i]
+                SHARED_INVENTORY:FireCallbacks("SlotUpdated", bagId, slotIndex, bagSlots[slotIndex])
+            end
         end
     end
 end
 
---- Installs lightweight hooks on item, slot, crafting, and tooltip APIs so
---- Power (005) and Critical (012) potions display Magicka (blue) or Stamina
---- (green) icons in their matching bottle style everywhere in the UI.
+local function WrapPos1_1Arg(linkFn, a, icon, ...)
+    if icon and POTION_ICON_LOOKUP[icon] and IsEnabled() then
+        local newIcon = ResolvePowerPotionIcon(linkFn(a), icon)
+        if newIcon then return newIcon, ... end
+    end
+    return icon, ...
+end
+
+local function WrapPos1_2Arg(linkFn, a, b, icon, ...)
+    if icon and POTION_ICON_LOOKUP[icon] and IsEnabled() then
+        local newIcon = ResolvePowerPotionIcon(linkFn(a, b), icon)
+        if newIcon then return newIcon, ... end
+    end
+    return icon, ...
+end
+
+local function WrapPos2_1Arg(linkFn, a, r1, icon, ...)
+    if icon and POTION_ICON_LOOKUP[icon] and IsEnabled() then
+        local newIcon = ResolvePowerPotionIcon(linkFn(a), icon)
+        if newIcon then return r1, newIcon, ... end
+    end
+    return r1, icon, ...
+end
+
+local function WrapPos2_2Arg(linkFn, a, b, r1, icon, ...)
+    if icon and POTION_ICON_LOOKUP[icon] and IsEnabled() then
+        local newIcon = ResolvePowerPotionIcon(linkFn(a, b), icon)
+        if newIcon then return r1, newIcon, ... end
+    end
+    return r1, icon, ...
+end
+
+local function WrapPos2_Alchemy(sB, sS, r1B, r1S, r2B, r2S, r3B, r3S, r1, icon, ...)
+    if icon and POTION_ICON_LOOKUP[icon] and IsEnabled() then
+        local newIcon = ResolvePowerPotionIcon(
+            GetAlchemyResultingItemLink(sB, sS, r1B, r1S, r2B, r2S, r3B, r3S), icon)
+        if newIcon then return r1, newIcon, ... end
+    end
+    return r1, icon, ...
+end
+
+local function WrapPos3_Loot(lootId, r2, icon, ...)
+    if icon and POTION_ICON_LOOKUP[icon] and IsEnabled() then
+        local newIcon = ResolvePowerPotionIcon(GetLootItemLink(lootId), icon)
+        if newIcon then return lootId, r2, newIcon, ... end
+    end
+    return lootId, r2, icon, ...
+end
+
 function AbilityIconsFramework.InitializePowerPotions()
     if AbilityIconsFramework._powerPotionsInitialized then return end
     AbilityIconsFramework._powerPotionsInitialized = true
 
-    ZO_GetItemInfo                               = GetItemInfo
-    ZO_GetItemLinkInfo                           = GetItemLinkInfo
-    local ZO_GetSlotTexture                      = GetSlotTexture
-    local ZO_GetTradingHouseListingItemInfo      = GetTradingHouseListingItemInfo
-    local ZO_GetTradingHouseSearchResultItemInfo = GetTradingHouseSearchResultItemInfo
-    local ZO_GetStoreEntryInfo                   = GetStoreEntryInfo
-    local ZO_GetBuybackItemInfo                  = GetBuybackItemInfo
-    local ZO_GetLootItemInfo                     = GetLootItemInfo
-    local ZO_GetAttachedItemInfo                 = GetAttachedItemInfo
-    local ZO_GetTradeItemInfo                    = GetTradeItemInfo
-    local ZO_GetLastCraftingResultItemInfo       = GetLastCraftingResultItemInfo
-    local ZO_GetAlchemyResultingItemInfo         = GetAlchemyResultingItemInfo
+    ZO_GetItemInfo                                 = GetItemInfo
+    ZO_GetItemLinkInfo                             = GetItemLinkInfo
+    local ZO_GetSlotTexture                        = GetSlotTexture
+    local ZO_GetTradingHouseListingItemInfo        = GetTradingHouseListingItemInfo
+    local ZO_GetTradingHouseSearchResultItemInfo   = GetTradingHouseSearchResultItemInfo
+    local ZO_GetStoreEntryInfo                     = GetStoreEntryInfo
+    local ZO_GetBuybackItemInfo                    = GetBuybackItemInfo
+    local ZO_GetLootItemInfo                       = GetLootItemInfo
+    local ZO_GetAttachedItemInfo                   = GetAttachedItemInfo
+    local ZO_GetTradeItemInfo                      = GetTradeItemInfo
+    local ZO_GetLastCraftingResultItemInfo         = GetLastCraftingResultItemInfo
+    local ZO_GetAlchemyResultingItemInfo           = GetAlchemyResultingItemInfo
 
-    GetItemInfo = function(bagId, slotIndex)
-        local icon, stack, sellPrice, meetsUsageRequirement, locked, equipType, itemStyleId, functionalQuality, displayQuality =
-            ZO_GetItemInfo(bagId, slotIndex)
-        if IsEnabled() and MatchPotionFamilyAndTier(icon) then
-            local newIcon = AbilityIconsFramework.GetPowerPotionIcon(GetItemLink(bagId, slotIndex), icon)
-            if newIcon then icon = newIcon end
-        end
-        return icon, stack, sellPrice, meetsUsageRequirement, locked, equipType, itemStyleId, functionalQuality,
-            displayQuality
+    GetItemInfo                                    = function(bagId, slotIndex)
+        return WrapPos1_2Arg(GetBagItemLinkDefault, bagId, slotIndex, ZO_GetItemInfo(bagId, slotIndex))
     end
 
-    GetItemLinkInfo = function(itemLink)
-        local icon, sellPrice, meetsUsageRequirement, equipType, itemStyleId = ZO_GetItemLinkInfo(itemLink)
-        if IsEnabled() and MatchPotionFamilyAndTier(icon) then
-            local newIcon = AbilityIconsFramework.GetPowerPotionIcon(itemLink, icon)
-            if newIcon then icon = newIcon end
-        end
-        return icon, sellPrice, meetsUsageRequirement, equipType, itemStyleId
+    GetItemLinkInfo                                = function(itemLink)
+        return WrapPos1_1Arg(ReturnItemLink, itemLink, ZO_GetItemLinkInfo(itemLink))
     end
 
-    GetSlotTexture = function(slotIndex, hotbarCategory)
-        local texture, weaponTexture, activationAnimation = ZO_GetSlotTexture(slotIndex, hotbarCategory)
-        if IsEnabled() and MatchPotionFamilyAndTier(texture) then
-            local newIcon = AbilityIconsFramework.GetPowerPotionIcon(GetSlotItemLink(slotIndex, hotbarCategory), texture)
-            if newIcon then texture = newIcon end
+    GetSlotTexture                                 = function(slotIndex, hotbarCategory)
+        if hotbarCategory == nil then
+            return WrapPos1_1Arg(GetSlotItemLink, slotIndex, ZO_GetSlotTexture(slotIndex))
         end
-        return texture, weaponTexture, activationAnimation
+        return WrapPos1_2Arg(GetSlotItemLink, slotIndex, hotbarCategory, ZO_GetSlotTexture(slotIndex, hotbarCategory))
     end
 
-    GetTradingHouseListingItemInfo = function(index)
-        local icon, itemName, displayQuality, stackCount, sellerName, timeRemaining, salePrice, currencyType, itemUniqueId, salePricePerUnit =
-            ZO_GetTradingHouseListingItemInfo(index)
-        if IsEnabled() and MatchPotionFamilyAndTier(icon) then
-            local newIcon = AbilityIconsFramework.GetPowerPotionIcon(GetTradingHouseListingItemLink(index), icon)
-            if newIcon then icon = newIcon end
-        end
-        return icon, itemName, displayQuality, stackCount, sellerName, timeRemaining, salePrice, currencyType,
-            itemUniqueId, salePricePerUnit
+    GetTradingHouseListingItemInfo                 = function(index)
+        return WrapPos1_1Arg(GetTradingHouseListingItemLink, index, ZO_GetTradingHouseListingItemInfo(index))
     end
 
-    GetTradingHouseSearchResultItemInfo = function(index)
-        local icon, name, displayQuality, stackCount, sellerName, timeRemaining, purchasePrice, currencyType, itemUniqueId, purchasePricePerUnit =
-            ZO_GetTradingHouseSearchResultItemInfo(index)
-        if IsEnabled() and MatchPotionFamilyAndTier(icon) then
-            local newIcon = AbilityIconsFramework.GetPowerPotionIcon(GetTradingHouseSearchResultItemLink(index), icon)
-            if newIcon then icon = newIcon end
-        end
-        return icon, name, displayQuality, stackCount, sellerName, timeRemaining, purchasePrice, currencyType,
-            itemUniqueId, purchasePricePerUnit
+    GetTradingHouseSearchResultItemInfo            = function(index)
+        return WrapPos1_1Arg(GetTradingHouseSearchResultItemLink, index, ZO_GetTradingHouseSearchResultItemInfo(index))
     end
 
-    GetStoreEntryInfo = function(entryIndex)
-        local icon, name, stack, price, sellPrice, meetsRequirementsToBuy, meetsRequirementsToUse, quality, questNameColor, currencyType1, currencyQuantity1, currencyType2, currencyQuantity2, entryType, buyStoreFailure, buyErrorStringId, actorCategory =
-            ZO_GetStoreEntryInfo(entryIndex)
-        if IsEnabled() and MatchPotionFamilyAndTier(icon) then
-            local newIcon = AbilityIconsFramework.GetPowerPotionIcon(GetStoreItemLink(entryIndex), icon)
-            if newIcon then icon = newIcon end
-        end
-        return icon, name, stack, price, sellPrice, meetsRequirementsToBuy, meetsRequirementsToUse, quality,
-            questNameColor, currencyType1, currencyQuantity1, currencyType2, currencyQuantity2, entryType,
-            buyStoreFailure, buyErrorStringId, actorCategory
+    GetStoreEntryInfo                              = function(entryIndex)
+        return WrapPos1_1Arg(GetStoreItemLink, entryIndex, ZO_GetStoreEntryInfo(entryIndex))
     end
 
-    GetBuybackItemInfo = function(entryIndex)
-        local icon, name, stack, price, functionalQuality, meetsRequirementsToEquip, displayQuality =
-            ZO_GetBuybackItemInfo(entryIndex)
-        if IsEnabled() and MatchPotionFamilyAndTier(icon) then
-            local newIcon = AbilityIconsFramework.GetPowerPotionIcon(GetBuybackItemLink(entryIndex), icon)
-            if newIcon then icon = newIcon end
-        end
-        return icon, name, stack, price, functionalQuality, meetsRequirementsToEquip, displayQuality
+    GetBuybackItemInfo                             = function(entryIndex)
+        return WrapPos1_1Arg(GetBuybackItemLink, entryIndex, ZO_GetBuybackItemInfo(entryIndex))
     end
 
-    GetLootItemInfo = function(lootIndex)
-        local lootId, name, icon, count, quality, value, isQuest, stolen, lootType, isLockedSetPiece, canBeUsedToLearn =
-            ZO_GetLootItemInfo(lootIndex)
-        if IsEnabled() and MatchPotionFamilyAndTier(icon) then
-            local newIcon = AbilityIconsFramework.GetPowerPotionIcon(GetLootItemLink(lootId), icon)
-            if newIcon then icon = newIcon end
-        end
-        return lootId, name, icon, count, quality, value, isQuest, stolen, lootType, isLockedSetPiece, canBeUsedToLearn
+    GetLootItemInfo                                = function(lootIndex)
+        return WrapPos3_Loot(ZO_GetLootItemInfo(lootIndex))
     end
 
-    GetAttachedItemInfo = function(mailId, attachIndex)
-        local icon, stack, creatorName, sellPrice, meetsUsageRequirement, equipType, itemStyleId, displayQuality =
-            ZO_GetAttachedItemInfo(mailId, attachIndex)
-        if IsEnabled() and MatchPotionFamilyAndTier(icon) then
-            local newIcon = AbilityIconsFramework.GetPowerPotionIcon(GetAttachedItemLink(mailId, attachIndex), icon)
-            if newIcon then icon = newIcon end
-        end
-        return icon, stack, creatorName, sellPrice, meetsUsageRequirement, equipType, itemStyleId, displayQuality
+    GetAttachedItemInfo                            = function(mailId, attachIndex)
+        return WrapPos1_2Arg(GetAttachedItemLinkDefault, mailId, attachIndex, ZO_GetAttachedItemInfo(mailId, attachIndex))
     end
 
-    GetTradeItemInfo = function(who, tradeIndex)
-        local name, icon, stack, displayQuality, creatorName, sellPrice, meetsUsageRequirement, equipType, itemStyleId =
-            ZO_GetTradeItemInfo(who, tradeIndex)
-        if IsEnabled() and MatchPotionFamilyAndTier(icon) then
-            local newIcon = AbilityIconsFramework.GetPowerPotionIcon(GetTradeItemLink(who, tradeIndex), icon)
-            if newIcon then icon = newIcon end
-        end
-        return name, icon, stack, displayQuality, creatorName, sellPrice, meetsUsageRequirement, equipType, itemStyleId
+    GetTradeItemInfo                               = function(who, tradeIndex)
+        return WrapPos2_2Arg(GetTradeItemLinkDefault, who, tradeIndex, ZO_GetTradeItemInfo(who, tradeIndex))
     end
 
-    GetLastCraftingResultItemInfo = function(resultIndex)
-        local name, icon, stack, sellPrice, meetsUsageRequirement, equipType, itemType, itemStyleId, displayQuality, soundCategory, itemInstanceId =
-            ZO_GetLastCraftingResultItemInfo(resultIndex)
-        if IsEnabled() and MatchPotionFamilyAndTier(icon) then
-            local newIcon = AbilityIconsFramework.GetPowerPotionIcon(GetLastCraftingResultItemLink(resultIndex), icon)
-            if newIcon then icon = newIcon end
-        end
-        return name, icon, stack, sellPrice, meetsUsageRequirement, equipType, itemType, itemStyleId, displayQuality,
-            soundCategory, itemInstanceId
+    GetLastCraftingResultItemInfo                  = function(resultIndex)
+        return WrapPos2_1Arg(GetLastCraftingResultItemLink, resultIndex, ZO_GetLastCraftingResultItemInfo(resultIndex))
     end
 
-    GetAlchemyResultingItemInfo = function(solventBagId, solventSlotIndex, r1Bag, r1Slot, r2Bag, r2Slot, r3Bag, r3Slot)
-        local name, icon, stack, sellPrice, meetsUsageRequirement, equipType, itemStyleId, displayQuality, prospectiveAlchemyResult =
-            ZO_GetAlchemyResultingItemInfo(solventBagId, solventSlotIndex, r1Bag, r1Slot, r2Bag, r2Slot, r3Bag, r3Slot)
-        if IsEnabled() and MatchPotionFamilyAndTier(icon) then
-            local itemLink = GetAlchemyResultingItemLink(solventBagId, solventSlotIndex, r1Bag, r1Slot, r2Bag, r2Slot, r3Bag, r3Slot)
-            local newIcon = AbilityIconsFramework.GetPowerPotionIcon(itemLink, icon)
-            if newIcon then icon = newIcon end
-        end
-        return name, icon, stack, sellPrice, meetsUsageRequirement, equipType, itemStyleId, displayQuality,
-            prospectiveAlchemyResult
+    GetAlchemyResultingItemInfo                    = function(sB, sS, r1B, r1S, r2B, r2S, r3B, r3S)
+        return WrapPos2_Alchemy(sB, sS, r1B, r1S, r2B, r2S, r3B, r3S,
+            ZO_GetAlchemyResultingItemInfo(sB, sS, r1B, r1S, r2B, r2S, r3B, r3S))
     end
 
     InitializeTooltipHooks()

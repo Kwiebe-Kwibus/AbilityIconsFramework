@@ -10,6 +10,9 @@
 AbilityIconsFramework = AbilityIconsFramework or {}
 local AbilityIconsFramework = AbilityIconsFramework
 
+local ipairs   = ipairs
+local tostring = tostring
+
 --------------------------------------------------------------------------------
 -- SavedVariables Version
 --------------------------------------------------------------------------------
@@ -33,9 +36,6 @@ AbilityIconsFramework.SCRIBING_ID_KEY = "craftedAbilityId"
 -- FancyActionBar and FancyActionBar+ map backbar abilities to physical indices 23-28
 -- (standard slot index 3-8 + offset 20) to avoid colliding with active bar buttons.
 AbilityIconsFramework.SLOT_INDEX_OFFSET = 20         -- Offset for FancyActionBar backbar ability indices (23-28)
-
--- Offset reserved for companion ultimate slotting
-AbilityIconsFramework.COMPANION_INDEX_OFFSET = 30    -- Offset for companion ultimate slotting
 
 --------------------------------------------------------------------------------
 -- State Tables
@@ -65,20 +65,29 @@ function AbilityIconsFramework.esoIcon(name)
     return ESO_ROOT .. name
 end
 
---- Resolves a texture filename into this framework's high-res asset folder.
---- @param name string The filename of the icon.
---- @return string fullPath The absolute path inside the active resolution folder.
-function AbilityIconsFramework.addonIcon(name)
-    return baseIconsPath .. name
-end
-
 -- Precomputed cache of base game icon replacements for the active session resolution: { [esoIcon] = addonIcon }
 AbilityIconsFramework.PRECOMPUTED_BASE_ICONS = nil
 
+AbilityIconsFramework.VALID_RESOLUTIONS = {
+    [64]  = true,
+    [128] = true,
+    [256] = true,
+}
+local VALID_RESOLUTIONS = AbilityIconsFramework.VALID_RESOLUTIONS
+
+local function GetValidatedResolution(settings)
+    local res = settings and settings.resolution
+    if VALID_RESOLUTIONS[res] then
+        return res
+    end
+    return 256
+end
+
 --- Updates the internal asset directory string based on the user's resolution choice (64, 128, or 256).
 function AbilityIconsFramework.InitBaseIconsPath()
-    local res = AbilityIconsFramework.GetSettings() and AbilityIconsFramework.GetSettings().resolution or 256
+    local res = GetValidatedResolution(AbilityIconsFramework.GetSettings())
     baseIconsPath = ADDON_ROOT .. tostring(res) .. "/"
+    AbilityIconsFramework.PRECOMPUTED_BASE_ICONS = nil
 end
 
 --- Returns the pre-computed base icon replacement map for the active session resolution.
@@ -93,14 +102,9 @@ function AbilityIconsFramework.GetPrecomputedBaseIcons()
         return AbilityIconsFramework.PRECOMPUTED_BASE_ICONS
     end
 
-    local settings = AbilityIconsFramework.GetSettings()
-    local res = tostring(settings and settings.resolution or 256)
-    local resPath = ADDON_ROOT .. res .. "/"
-    local replacementIcons = AbilityIconsFramework.REPLACEMENT_ICONS or {}
-
     local cached = {}
-    for _, icon in ipairs(replacementIcons) do
-        cached[ESO_ROOT .. icon] = resPath .. icon
+    for _, icon in ipairs(AbilityIconsFramework.REPLACEMENT_ICONS) do
+        cached[ESO_ROOT .. icon] = baseIconsPath .. icon
     end
     AbilityIconsFramework.PRECOMPUTED_BASE_ICONS = cached
     return cached

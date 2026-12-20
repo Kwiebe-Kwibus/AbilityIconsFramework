@@ -73,8 +73,6 @@ local EFFECT = {
 }
 AbilityIconsFramework.EFFECT = EFFECT
 
-AbilityIconsFramework.DEFAULT = EFFECT.DEFAULT
-
 
 --------------------------------------------------------------------------------
 -- Master Base Game Icon Replacement Catalog
@@ -210,7 +208,6 @@ AbilityIconsFramework.REPLACEMENT_ICONS = {
     "ability_sorcerer_bound_armaments_proc.dds",
 
     -- Nightblade
-    "ability_necromancer_018_b.dds",
     "ability_nightblade_001.dds",
     "ability_nightblade_001_a.dds",
     "ability_nightblade_001_b.dds",
@@ -435,6 +432,7 @@ AbilityIconsFramework.REPLACEMENT_ICONS = {
     "ability_necromancer_017_b.dds",
     "ability_necromancer_018.dds",
     "ability_necromancer_018_a.dds",
+    "ability_necromancer_018_b.dds",
     "ability_necromancer_002_a_blackedout.dds",
     "ability_necromancer_002_b_blackedout.dds",
     "ability_necromancer_002_blackedout.dds",

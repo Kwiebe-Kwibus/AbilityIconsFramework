@@ -1,9 +1,9 @@
 local strings = {
     -- Settings Menu
     SI_AIF_PANEL_NAME             = "Ability Icons Framework",
-    SI_AIF_PANEL_DESC             = "Framework zur Anpassung von Fähigkeits-Icons und Kampf-UI.",
     SI_AIF_SETTINGS_HEADER        = "Einstellungen",
     SI_AIF_GLOBAL_SETTINGS        = "Dieselben Einstellungen für alle Charaktere verwenden",
+    SI_AIF_GLOBAL_SETTINGS_WARN   = "Beim Umschalten werden deine aktuellen Schriftlehre-, Grundspiel-Icon- und Auflösungseinstellungen in das Zielprofil kopiert.",
     SI_AIF_SCRIBING_ICONS         = "Benutzerdefinierte Schriftlehre-Icons verwenden",
     SI_AIF_BASE_GAME_ICONS        = "Grundspiel-Icons ersetzen",
     SI_AIF_RESOLUTION             = "Auflösung der Grundspiel-Icons",
