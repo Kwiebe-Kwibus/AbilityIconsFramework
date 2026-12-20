@@ -72,19 +72,6 @@ function AbilityIconsFramework.InitializeSettings()
     AbilityIconsFramework.CHARACTERSETTINGS = ZO_SavedVars:NewCharacterIdSettings("AbilityIconsFramework_SavedVariables", AbilityIconsFramework.SAVEDVARIABLES_VERSION, "character_settings", AbilityIconsFramework.DEFAULT_SETTINGS)
     AbilityIconsFramework.CleanupCharacterIdSettings(AbilityIconsFramework_SavedVariables, AbilityIconsFramework.DEFAULT_SETTINGS, "character_settings")
 
-    -- Migrate legacy separate SV tables if present from ancient AIF v1.x installs
-    if AbilityIconsFramework_Globals and AbilityIconsFramework_Globals["Default"] and AbilityIconsFramework_Globals["Default"][GetDisplayName()] then
-        local oldGlobals = AbilityIconsFramework_Globals["Default"][GetDisplayName()]["$AccountWide"]
-        if oldGlobals and oldGlobals["global_settings"] and not AbilityIconsFramework.GLOBALSETTINGS._migrated then
-            for k, v in pairs(oldGlobals["global_settings"]) do
-                if AbilityIconsFramework.GLOBALSETTINGS[k] == nil then
-                    AbilityIconsFramework.GLOBALSETTINGS[k] = v
-                end
-            end
-            AbilityIconsFramework.GLOBALSETTINGS._migrated = true
-        end
-    end
-
     currentIconsResolution = AbilityIconsFramework.GetSettings().resolution
 
     AbilityIconsFramework.InitBaseIconsPath()

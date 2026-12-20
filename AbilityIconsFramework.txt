@@ -8,10 +8,10 @@
 ## Description: Make icons great again!
 ## APIVersion: 101051 101052
 ## Author: |ce6202dKwiebe-Kwibus|r & Asquart
-## Version: 2.1.2
-## AddOnVersion: 212
+## Version: 2.1.3
+## AddOnVersion: 213
 ## SavedVariables: AbilityIconsFramework_SavedVariables
-## DependsOn: LibAddonMenu-2.0>=41 LibAddonMenuOrderListBox>=13
+## DependsOn: LibAddonMenu-2.0>=43 LibAddonMenuOrderListBox>=15
 ## OptionalDependsOn: FancyActionBar FancyActionBar+ LibSkillBlocker
 
 lang/en.lua

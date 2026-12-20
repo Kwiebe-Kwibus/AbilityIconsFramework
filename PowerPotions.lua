@@ -126,8 +126,7 @@ function AbilityIconsFramework.GetPowerPotionIcon(itemLink, origIcon)
     end
 
     if not origIcon then
-        local getLinkInfo = ZO_GetItemLinkInfo or GetItemLinkInfo
-        origIcon = getLinkInfo(itemLink)
+        origIcon = ZO_GetItemLinkInfo(itemLink)
     end
 
     local family, tier = MatchPotionFamilyAndTier(origIcon)
@@ -189,9 +188,7 @@ local function ReturnItemLink(itemLink)
 end
 
 local function HookTooltipMethod(tooltipControl, method, linkFunc)
-    if not tooltipControl or not linkFunc then return end
     local origMethod = tooltipControl[method]
-    if not origMethod then return end
 
     tooltipControl[method] = function(self, ...)
         origMethod(self, ...)
@@ -216,7 +213,7 @@ end
 --- UIs immediately reflect Power & Critical potion overrides when initialized
 --- or when `replaceMismatchedBaseIcons` is toggled.
 function AbilityIconsFramework.RefreshInventoryPowerPotions()
-    if not (SHARED_INVENTORY and SHARED_INVENTORY.bagCache and ZO_GetItemInfo) then return end
+    if not ZO_GetItemInfo then return end
 
     local enabled = IsEnabled()
     for bagId, bagSlots in pairs(SHARED_INVENTORY.bagCache) do
@@ -240,7 +237,7 @@ function AbilityIconsFramework.RefreshInventoryPowerPotions()
             end
         end
 
-        if dirty and SHARED_INVENTORY.FireCallbacks then
+        if dirty then
             SHARED_INVENTORY:FireCallbacks("FullInventoryUpdate", bagId)
         end
     end

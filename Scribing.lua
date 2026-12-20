@@ -324,7 +324,7 @@ local effectTranslations = {
 }
 
 -- Cache active language translation table once at file load
-local currentLang = zo_strlower(GetCVar("language.2") or "en")
+local currentLang = zo_strlower(GetCVar("language.2"))
 local activeTranslations = effectTranslations[currentLang] or effectTranslations["en"]
 
 --------------------------------------------------------------------------------

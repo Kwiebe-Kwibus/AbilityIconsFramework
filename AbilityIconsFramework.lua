@@ -24,7 +24,7 @@ local zo_callLater            = zo_callLater
 -- Declarations & Versioning
 --------------------------------------------------------------------------------
 
-local ADDON_VERSION = "2.1.2"
+local ADDON_VERSION = "2.1.3"
 
 AbilityIconsFramework.version = ADDON_VERSION
 AbilityIconsFramework.name    = "AbilityIconsFramework"
@@ -40,9 +40,7 @@ AbilityIconsFramework.name    = "AbilityIconsFramework"
 --- Clamping it firmly to 64x64 ensures it remains a helpful tip rather than
 --- an accidental full-screen flashbang.
 function AbilityIconsFramework.ApplyFixVas()
-    if ZO_ActiveCombatTipsTipIcon then
-        ZO_ActiveCombatTipsTipIcon:SetDimensionConstraints(64, 64, 64, 64)
-    end
+    ZO_ActiveCombatTipsTipIcon:SetDimensionConstraints(64, 64, 64, 64)
 end
 
 --------------------------------------------------------------------------------
