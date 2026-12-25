@@ -23,6 +23,7 @@ local AbilityIconsFramework = AbilityIconsFramework
 -- Localized API Cache: Faster lookups, less garbage collection
 -- -----------------------------------------------------------------------------
 local pairs                           = pairs
+local math_floor                      = math.floor
 local string_find                     = string.find
 local tonumber                        = tonumber
 local GetSlotBoundId                  = GetSlotBoundId
@@ -66,7 +67,7 @@ local STAGGER_STOMP_BASE_ICON = "/esoui/art/icons/ability_dragonknight_013_a_sto
 --- @return number? baseAbilityId The root unmorphed ability ID, or nil if the slot is empty.
 function AbilityIconsFramework.GetBaseAbilityId(slotIndex, hotbarCategory)
     local abilityId = AbilityIconsFramework.GetAbilityId(slotIndex, hotbarCategory)
-    if not abilityId then return nil end
+    if not abilityId or abilityId <= 0 then return nil end
 
     local actionType = GetSlotType(slotIndex, hotbarCategory)
     if actionType == ACTION_TYPE_CRAFTED_ABILITY then
@@ -93,12 +94,12 @@ end
 --- @param hotbarCategory number The hotbar category (Primary, Backup, etc.).
 --- @return number? abilityId The bound ability ID, or nil if out-of-bounds/empty.
 function AbilityIconsFramework.GetAbilityId(slotIndex, hotbarCategory)
-    local index = tonumber(slotIndex) or 0
-    if index < AbilityIconsFramework.MIN_INDEX or index > AbilityIconsFramework.MAX_INDEX then
+    local index = tonumber(slotIndex)
+    if not index or index ~= math_floor(index) or index < AbilityIconsFramework.MIN_INDEX or index > AbilityIconsFramework.MAX_INDEX then
         return nil
     end
 
-    return GetSlotBoundId(slotIndex, hotbarCategory)
+    return GetSlotBoundId(index, hotbarCategory)
 end
 
 -- -----------------------------------------------------------------------------
@@ -121,7 +122,7 @@ local activeRedirects = AbilityIconsFramework.activeRedirects
 --- @param oldTexture string The base game texture path to redirect (e.g. "/esoui/art/icons/...").
 --- @param newTexture string The destination replacement texture path.
 function AbilityIconsFramework.RedirectTexture(oldTexture, newTexture)
-    if not oldTexture then return end
+    if not oldTexture or not newTexture then return end
     if oldTexture == STAGGER_STOMP_BASE_ICON then
         newTexture = STAGGER_STOMP_BASE_ICON
     end

@@ -66,11 +66,14 @@ end
 --- @return number skillIndex The validated slot index (defaults to 3).
 --- @return number hotbarCategory The resolved HOTBAR_CATEGORY_PRIMARY or HOTBAR_CATEGORY_BACKUP.
 local function ParseSlotAndHotbar(slotParam, inactiveParam)
-    local skillIndex = tonumber(slotParam)
-    if not skillIndex then
+    local skillIndex
+    if slotParam == nil then
         skillIndex = 3
-    elseif skillIndex ~= math_floor(skillIndex) or skillIndex < AbilityIconsFramework.MIN_INDEX or skillIndex > AbilityIconsFramework.MAX_INDEX then
-        return nil, nil
+    else
+        skillIndex = tonumber(slotParam)
+        if not skillIndex or skillIndex ~= math_floor(skillIndex) or skillIndex < AbilityIconsFramework.MIN_INDEX or skillIndex > AbilityIconsFramework.MAX_INDEX then
+            return nil, nil
+        end
     end
 
     local inactive = inactiveParam or "0"
@@ -180,9 +183,9 @@ function AbilityIconsFramework.PrintIcons(slotParam, inactiveParam)
     PrintMsg("Slot " .. tostring(skillIndex) .. ": " .. tostring(abilityName) .. " (" .. tostring(abilityId) .. ")")
     PrintMsg("  Base Texture: " .. tostring(baseTexture))
 
-    local redirectedTexture = AbilityIconsFramework.activeRedirects and AbilityIconsFramework.activeRedirects[baseTexture]
+    local redirectedTexture = AbilityIconsFramework.activeRedirects[baseTexture]
     if redirectedTexture and redirectedTexture ~= baseTexture then
-        PrintMsg("  AIF last redirect request: " .. tostring(redirectedTexture))
+        PrintMsg("  Redirected to: " .. tostring(redirectedTexture))
     else
         PrintMsg(GetString(SI_AIF_SLOT_REDIRECT_NONE))
     end
@@ -248,7 +251,7 @@ end
 function AbilityIconsFramework.CreateSlashCommands()
     SLASH_COMMANDS["/aif"] = function(strInput)
         local params = {}
-        for word in (strInput or ""):gmatch("%S+") do
+        for word in strInput:gmatch("%S+") do
             table_insert(params, word)
         end
 

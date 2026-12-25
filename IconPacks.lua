@@ -155,7 +155,6 @@ end
 --- Ascending sort comparator for the LibAddonMenu priority list (1 = top priority).
 --- Deterministic tie-breakers: loadOrder -> displayName -> directory path.
 local function packSortFuncAsc(t, a, b)
-    if not (t and t[a] and t[b]) then return false end
     local orderA = t[a].loadOrder or 9999
     local orderB = t[b].loadOrder or 9999
     if orderA ~= orderB then
@@ -178,9 +177,11 @@ function AbilityIconsFramework.InitializeSortOrderEntries()
 
     -- Ensure any enabled packs that might be missing from iconPacksData are added
     local missingPacks = {}
-    for packDir in pairs(AbilityIconsFramework.ENABLED_ICON_PACKS) do
+    for packDir, packIcons in pairs(AbilityIconsFramework.ENABLED_ICON_PACKS) do
         if settings.iconPacksData[packDir] == nil then
             table_insert(missingPacks, packDir)
+        else
+            EnsurePackMetadata(settings, packDir, packIcons)
         end
     end
     table_sort(missingPacks)
@@ -256,7 +257,6 @@ end
 ---   to highest priority (1). This ensures that loadOrder = 1 is applied LAST,
 ---   cleanly overwriting any identical textures from lower-priority packs!
 local packSortFunc = function(t, a, b)
-    if not (t and t[a] and t[b]) then return false end
     local orderA = t[a].loadOrder or 9999
     local orderB = t[b].loadOrder or 9999
     if orderA ~= orderB then

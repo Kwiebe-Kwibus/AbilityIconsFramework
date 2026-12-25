@@ -86,7 +86,7 @@ function AbilityIconsFramework.UpdateInactiveBarButtonFAB(slotIndex, inactiveHot
     -- Calling ESO's ActionButton:HandleSlotChanged() on slot > 8 causes ESO's engine
     -- to evaluate GetSlotType() as ACTION_TYPE_NOTHING and run self:Clear(), wiping
     -- the button texture and setting it hidden. We manually set the texture instead.
-    if btn.icon and btn.icon.SetTexture then
+    if btn.icon then
         local boundId = nil
         if FancyActionBar.GetSlotTrueBoundId then
             boundId = FancyActionBar.GetSlotTrueBoundId(slotIndex, inactiveHotbarCategory)
@@ -98,6 +98,8 @@ function AbilityIconsFramework.UpdateInactiveBarButtonFAB(slotIndex, inactiveHot
                     boundId = resolvedId
                 end
             end
+        else
+            return
         end
         if boundId and boundId > 0 then
             local icon = GetAbilityIcon(boundId)

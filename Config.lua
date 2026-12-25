@@ -116,6 +116,5 @@ end
 
 --- Default account-wide configuration bucket for master settings.
 AbilityIconsFramework.DEFAULT_ADDON_CONFIG = {
-    version = AbilityIconsFramework.SAVEDVARIABLES_VERSION,
     saveSettingsGlobally = true,
 }

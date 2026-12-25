@@ -18,6 +18,7 @@ local AbilityIconsFramework = AbilityIconsFramework
 local pairs                            = pairs
 local IsCraftedAbilityScribed          = IsCraftedAbilityScribed
 local GetCraftedAbilityActiveScriptIds = GetCraftedAbilityActiveScriptIds
+local GetCraftingInteractionType       = GetCraftingInteractionType
 
 local DEFAULT_ICONS = AbilityIconsFramework.DEFAULT_ICONS
 local EFFECT        = AbilityIconsFramework.EFFECT
@@ -296,42 +297,35 @@ function AbilityIconsFramework.UpdateDefaultScribingIcons()
     if not settings then return end
 
     local showCustom = settings.showCustomScribeIcons
+    local replaceBase = settings.replaceMismatchedBaseIcons
 
     for BaseIcon, IconDataList in pairs(AbilityIconsFramework.CUSTOM_ABILITY_ICONS) do
-        if showCustom then
-            local CustomScribedIcon = nil
-            local scribingId = IconDataList[AbilityIconsFramework.SCRIBING_ID_KEY]
+        local fallbackIcon = (replaceBase and IconDataList[EFFECT.DEFAULT]) or BaseIcon
+        local targetIcon = fallbackIcon
 
+        if showCustom then
+            local scribingId = IconDataList[AbilityIconsFramework.SCRIBING_ID_KEY]
             if scribingId and IsCraftedAbilityScribed(scribingId) then
                 local primaryScriptId = GetCraftedAbilityActiveScriptIds(scribingId)
-                CustomScribedIcon = AbilityIconsFramework.MapScriptToIcon(nil, BaseIcon, primaryScriptId)
+                local customIcon = AbilityIconsFramework.MapScriptToIcon(nil, BaseIcon, primaryScriptId)
+                if customIcon ~= nil and (replaceBase or customIcon ~= IconDataList[EFFECT.DEFAULT]) then
+                    targetIcon = customIcon
+                end
             end
-
-            local CustomDefaultIcon = IconDataList[EFFECT.DEFAULT]
-            if CustomScribedIcon ~= nil then
-                AbilityIconsFramework.RedirectTexture(BaseIcon, CustomScribedIcon)
-            elseif CustomDefaultIcon ~= nil then
-                AbilityIconsFramework.RedirectTexture(BaseIcon, CustomDefaultIcon)
-            else
-                AbilityIconsFramework.RedirectTexture(BaseIcon, BaseIcon)
-            end
-        else
-            local fallbackIcon = (settings.replaceMismatchedBaseIcons and IconDataList[EFFECT.DEFAULT]) or BaseIcon
-            AbilityIconsFramework.RedirectTexture(BaseIcon, fallbackIcon)
         end
+
+        AbilityIconsFramework.RedirectTexture(BaseIcon, targetIcon)
     end
 end
 
---- Callback triggered once crafting animations stop; only refreshes action bars
---- when a Scribing altar craft actually completed and custom scribing is enabled (A12).
---- Uses GetLastCraftingResultAbilityId() (already set before CraftingAnimationsStopped fires)
---- plus SYSTEMS:IsShowing("scribing") so updates happen immediately on the first scribe.
+--- Callback triggered once crafting animations stop; refreshes action bars
+--- when the Scribing altar is active and custom scribing icons are enabled.
 function AbilityIconsFramework.OnScribingUpdate()
+    if not AbilityIconsFramework.isInitialized then return end
     local settings = AbilityIconsFramework.GetSettings()
     if not (settings and settings.showCustomScribeIcons) then return end
 
-    local craftedAbilityId = GetLastCraftingResultAbilityId()
-    if (not craftedAbilityId or craftedAbilityId <= 0) and not SYSTEMS:IsShowing("scribing") then
+    if not SYSTEMS:IsShowing("scribing") and GetCraftingInteractionType() ~= CRAFTING_TYPE_SCRIBING then
         return
     end
 

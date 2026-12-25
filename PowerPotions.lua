@@ -39,7 +39,6 @@ local GetAttachedItemLink                 = GetAttachedItemLink
 local GetBuybackItemLink                  = GetBuybackItemLink
 local GetGuildSpecificItemLink            = GetGuildSpecificItemLink
 local GetItemLink                         = GetItemLink
-local GetItemType                         = GetItemType
 local GetItemLinkItemType                 = GetItemLinkItemType
 local GetLastCraftingResultItemLink       = GetLastCraftingResultItemLink
 local GetLootItemLink                     = GetLootItemLink
@@ -74,9 +73,9 @@ do
     end
 end
 
--- Captured original engine APIs (populated in InitializePowerPotions)
-local ZO_GetItemInfo
-local ZO_GetItemLinkInfo
+-- Captured original engine APIs (re-captured in InitializePowerPotions to chain with earlier addons)
+local ZO_GetItemInfo     = GetItemInfo
+local ZO_GetItemLinkInfo = GetItemLinkInfo
 
 -- Fast bounded lookup cache: potion itemLink -> canonical icon path string
 -- Only matching potion overrides are cached; non-potions are never stored (A13).
@@ -131,8 +130,7 @@ local function ResolvePowerPotionIcon(itemLink, origIcon)
     end
 
     if not origIcon then
-        local getLinkInfo = ZO_GetItemLinkInfo or GetItemLinkInfo
-        origIcon = getLinkInfo(itemLink)
+        origIcon = ZO_GetItemLinkInfo(itemLink)
     end
 
     local targets = origIcon and POTION_ICON_LOOKUP[origIcon]
@@ -212,7 +210,6 @@ local function ReturnItemLink(itemLink)
 end
 
 local function HookTooltipMethod(tooltipControl, method, linkFunc)
-    if not (tooltipControl and tooltipControl[method]) then return end
     ZO_PostHook(tooltipControl, method, function(self, ...)
         if not IsEnabled() then return end
         local link = linkFunc(...)
@@ -229,34 +226,19 @@ local function InitializeTooltipHooks()
     end
     HookTooltipMethod(ItemTooltip, "SetLink", ReturnItemLink)
     HookTooltipMethod(PopupTooltip, "SetLink", ReturnItemLink)
-
-    -- Gamepad alchemy workbench uses LayoutAlchemyPreview on ZO_CraftingTooltip_Gamepad (A08).
-    -- GAMEPAD_ALCHEMY.tooltip.tip is a UI userdata control (not a Lua table), so use ZO_PostHook.
-    if GAMEPAD_ALCHEMY and GAMEPAD_ALCHEMY.tooltip and GAMEPAD_ALCHEMY.tooltip.tip then
-        ZO_PostHook(GAMEPAD_ALCHEMY.tooltip.tip, "LayoutAlchemyPreview",
-            function(tooltip, itemLink, _, prospectiveAlchemyResult)
-                if not IsEnabled() then return end
-                if prospectiveAlchemyResult ~= PROSPECTIVE_ALCHEMY_RESULT_KNOWN or not itemLink or itemLink == "" then return end
-                if not tooltip.icon then return end
-                local icon = ResolvePowerPotionIcon(itemLink)
-                if icon then
-                    tooltip.icon:SetTexture(icon)
-                end
-            end)
-    end
 end
 
 local SLOT_UPDATE_THRESHOLD = 10
 
 function AbilityIconsFramework.RefreshInventoryPowerPotions()
-    if not (ZO_GetItemInfo and SHARED_INVENTORY and SHARED_INVENTORY.bagCache) then return end
+    if not AbilityIconsFramework._powerPotionsInitialized then return end
 
     local enabled = IsEnabled()
     for bagId, bagSlots in pairs(SHARED_INVENTORY.bagCache) do
         local dirtySlots = nil
         local dirtyCount = 0
         for slotIndex, slotData in pairs(bagSlots) do
-            if slotData and GetItemType(bagId, slotIndex) == ITEMTYPE_POTION then
+            if slotData and slotData.itemType == ITEMTYPE_POTION then
                 local origIcon = ZO_GetItemInfo(bagId, slotIndex)
                 if origIcon and POTION_ICON_LOOKUP[origIcon] then
                     local targetIcon = origIcon
@@ -345,6 +327,7 @@ function AbilityIconsFramework.InitializePowerPotions()
 
     ZO_GetItemInfo                                 = GetItemInfo
     ZO_GetItemLinkInfo                             = GetItemLinkInfo
+    local ZO_GetItemLinkIcon                       = GetItemLinkIcon
     local ZO_GetSlotTexture                        = GetSlotTexture
     local ZO_GetTradingHouseListingItemInfo        = GetTradingHouseListingItemInfo
     local ZO_GetTradingHouseSearchResultItemInfo   = GetTradingHouseSearchResultItemInfo
@@ -362,6 +345,10 @@ function AbilityIconsFramework.InitializePowerPotions()
 
     GetItemLinkInfo                                = function(itemLink)
         return WrapPos1_1Arg(ReturnItemLink, itemLink, ZO_GetItemLinkInfo(itemLink))
+    end
+
+    GetItemLinkIcon                                = function(itemLink)
+        return WrapPos1_1Arg(ReturnItemLink, itemLink, ZO_GetItemLinkIcon(itemLink))
     end
 
     GetSlotTexture                                 = function(slotIndex, hotbarCategory)

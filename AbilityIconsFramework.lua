@@ -24,7 +24,7 @@ local zo_callLater            = zo_callLater
 -- Declarations & Versioning
 --------------------------------------------------------------------------------
 
-local ADDON_VERSION = "2.1.6"
+local ADDON_VERSION = "2.1.7"
 
 AbilityIconsFramework.version = ADDON_VERSION
 AbilityIconsFramework.name    = "AbilityIconsFramework"
@@ -81,18 +81,16 @@ end
 --- @param hotbarCategory number The hotbar category (HOTBAR_CATEGORY_PRIMARY or BACKUP).
 function AbilityIconsFramework.HandleSlotChanged(actionSlotIndex, hotbarCategory)
     local btn = ZO_ActionBar_GetButton(actionSlotIndex, hotbarCategory)
-    if btn and btn.HandleSlotChanged then
+    if btn then
         btn:HandleSlotChanged(hotbarCategory)
     end
 end
 
 --- Comprehensive action bar refresh routine.
 --- Synchronizes icons across:
----   1. Vanilla UI active and inactive hotbars (slots 3-8).
----   2. The player's assigned Quickslot button (slot 9).
----   3. Inactive/backbar physical buttons in FancyActionBar and FancyActionBar+.
---- Poking both primary and backup bars ensures that bar-swapping doesn't reveal
---- un-redirected low-res textures waiting in ambush on your backbar.
+---   1. Active vanilla action bar slots (3-8).
+---   2. Active quickslot via GetCurrentQuickslot() on HOTBAR_CATEGORY_QUICKSLOT_WHEEL.
+---   3. Inactive/backbar buttons in FancyActionBar and FancyActionBar+ (primary/backup only).
 function AbilityIconsFramework.UpdateAllSlots()
     local activeHotbarCategory = GetActiveHotbarCategory()
 
@@ -133,8 +131,7 @@ function AbilityIconsFramework.OnAddOnLoaded(eventCode, addOnName)
     AbilityIconsFramework.CreateSlashCommands()
 
     -- Re-apply scribed icons once the Scribing altar craft animation completes.
-    -- OnScribingUpdate gates directly on GetLastCraftingResultAbilityId() / scribing scene (A12),
-    -- avoiding the EVENT_CRAFT_COMPLETED listener-order lag where ZO_CraftingResults_Base fires first.
+    -- OnScribingUpdate gates on the active scribing scene / crafting station type.
     CALLBACK_MANAGER:RegisterCallback("CraftingAnimationsStopped", AbilityIconsFramework.OnScribingUpdate)
 
     local function RefreshScribingIcons()
@@ -144,6 +141,13 @@ function AbilityIconsFramework.OnAddOnLoaded(eventCode, addOnName)
         AbilityIconsFramework.UpdateDefaultScribingIcons()
         AbilityIconsFramework.UpdateAllSlots()
     end
+
+    EVENT_MANAGER:RegisterForEvent(AbilityIconsFramework.name .. "_CraftCompleted", EVENT_CRAFT_COMPLETED,
+        function(_, craftSkill)
+            if craftSkill == CRAFTING_TYPE_SCRIBING then
+                RefreshScribingIcons()
+            end
+        end)
 
     EVENT_MANAGER:RegisterForEvent(AbilityIconsFramework.name .. "_CraftedAbilityReset", EVENT_CRAFTED_ABILITY_RESET,
         function(_, _, _, isLastReset)

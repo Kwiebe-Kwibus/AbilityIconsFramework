@@ -1,6 +1,6 @@
 # Ability Icons Framework (AIF)
 
-[![Version](https://img.shields.io/badge/version-2.1.6-blue.svg)](https://github.com/Kwiebe-Kwibus/AbilityIconsFramework)
+[![Version](https://img.shields.io/badge/version-2.1.7-blue.svg)](https://github.com/Kwiebe-Kwibus/AbilityIconsFramework)
 [![Author](https://img.shields.io/badge/author-Kwiebe--Kwibus%20%26%20Asquart-e6202d.svg)](https://github.com/Kwiebe-Kwibus)
 [![Game](https://img.shields.io/badge/ESO-APIVersion%20101051%20101052-gold.svg)](https://www.esoui.com/downloads/info4061-AbilityIconsFramework.html)
 [![License: Artistic-2.0](https://img.shields.io/badge/License-Artistic--2.0-yellow.svg)](LICENSE)
@@ -13,6 +13,7 @@ ESOUI page: [Ability Icons Framework](https://www.esoui.com/downloads/info4061-A
 
 - Bundled icon sets in `64`, `128`, and `256` px resolutions (default `256`), selectable in settings.
 - Replaces mismatched base-game ability icons.
+- Resource-specific icons for Update 51 Power and Critical potions (Magicka = blue, Stamina = green, matching bottle style, tied to the base-game icon toggle).
 - Dynamic Scribing icons that match each slotted Grimoire's active Focus Script and refresh automatically after crafting at the Scribing altar.
 - External icon pack support with drag-and-drop priority ordering in settings, so higher-priority packs win when two packs replace the same icon.
 - Account-wide or per-character settings (saved by Character ID so renames do not reset your config).
@@ -28,7 +29,6 @@ Required libraries:
 
 Optional compatibility:
 - `FancyActionBar` / `FancyActionBar+`
-- `LibSkillBlocker`
 
 ## Installation
 

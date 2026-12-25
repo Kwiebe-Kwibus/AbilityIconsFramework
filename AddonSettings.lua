@@ -16,6 +16,9 @@ AbilityIconsFramework = AbilityIconsFramework or {}
 local AbilityIconsFramework = AbilityIconsFramework
 
 local pairs                 = pairs
+local type                  = type
+local tonumber              = tonumber
+local GetString             = GetString
 local GetDisplayName        = GetDisplayName
 local GetCurrentCharacterId = GetCurrentCharacterId
 
@@ -26,7 +29,6 @@ local GetCurrentCharacterId = GetCurrentCharacterId
 --- Default settings template applied when a user first launches the addon or
 --- resets their settings to factory defaults.
 AbilityIconsFramework.DEFAULT_SETTINGS = {
-    version                    = AbilityIconsFramework.SAVEDVARIABLES_VERSION,
     showCustomScribeIcons      = true,  -- Swap generic grimoire textures for Focus-specific art
     replaceMismatchedBaseIcons = true,  -- Swap blurry vanilla 64px textures for clean HD versions
     iconPacksData              = {},    -- Saved load order and metadata per registered external pack
@@ -231,14 +233,10 @@ end
 --- Returns nil if invoked before SavedVariables initialization finishes.
 --- @return table? activeSettings
 function AbilityIconsFramework.GetSettings()
-    if AbilityIconsFramework.GLOBALSETTINGS == nil and AbilityIconsFramework.CHARACTERSETTINGS == nil then
-        return nil
-    end
-
     if AbilityIconsFramework.CONFIG and AbilityIconsFramework.CONFIG.saveSettingsGlobally then
-        return AbilityIconsFramework.GLOBALSETTINGS or AbilityIconsFramework.DEFAULT_SETTINGS
+        return AbilityIconsFramework.GLOBALSETTINGS
     else
-        return AbilityIconsFramework.CHARACTERSETTINGS or AbilityIconsFramework.DEFAULT_SETTINGS
+        return AbilityIconsFramework.CHARACTERSETTINGS
     end
 end
 
@@ -319,6 +317,7 @@ function AbilityIconsFramework.SetOptionMismatchedIcons(value)
     if not settings then return end
     settings.replaceMismatchedBaseIcons = value
     AbilityIconsFramework.ReplaceMismatchedIcons()
+    AbilityIconsFramework.UpdateDefaultScribingIcons()
     AbilityIconsFramework.RefreshInventoryPowerPotions()
     AbilityIconsFramework.UpdateAllSlots()
 end
